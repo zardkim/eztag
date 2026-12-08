@@ -28,7 +28,7 @@ from app.core.cue_parser import parse_cue_file, CUE_SEP
 
 router = APIRouter(prefix="/api/browse", tags=["browse"])
 
-AUDIO_EXTS = {".mp3", ".flac", ".m4a", ".aac", ".ogg", ".wav", ".wma"}
+from app.core.audio_formats import AUDIO_EXTS, NON_AUDIO_IGNORED  # 단일 출처
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".tiff", ".tif"}
 
 # 반주/경음악 감지 패턴 (LRC 검색 및 YouTube MV 검색 건너뜀)
@@ -449,6 +449,21 @@ def get_files(
                     "scanned": False,
                 })
                 untracked_paths.append(str(item))
+
+        # 목록에서 빠진 파일 알리기 — 조용히 사라지면 원인을 찾기 어렵다.
+        # (이미지·가사·CUE 등 음악 폴더에 흔한 보조 파일은 세지 않는다)
+        skipped: dict[str, int] = {}
+        for item in all_items:
+            if not item.is_file():
+                continue
+            ext = item.suffix.lower()
+            if ext in AUDIO_EXTS or ext in NON_AUDIO_IGNORED or not ext:
+                continue
+            skipped[ext] = skipped.get(ext, 0) + 1
+        if skipped:
+            total_skipped = sum(skipped.values())
+            exts = ", ".join(sorted(skipped))
+            warning = f"지원하지 않는 형식 {total_skipped}개는 목록에서 제외했습니다 ({exts})"
 
         # CUE 트랙 추가 (track_no 기준 정렬)
         if cue_tracks:

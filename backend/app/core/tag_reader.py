@@ -21,7 +21,7 @@ def extract_cover_at(file_path: str, index: int = 0) -> Optional[Tuple[bytes, st
         if audio is None:
             return None
 
-        if ext == "mp3":
+        if ext in ("mp3", "aiff", "aif", "aifc", "wav", "wave"):
             tags = audio.tags
             if not tags:
                 return None
@@ -35,7 +35,7 @@ def extract_cover_at(file_path: str, index: int = 0) -> Optional[Tuple[bytes, st
                 pic = audio.pictures[index]
                 return (pic.data, pic.mime or "image/jpeg")
 
-        elif ext in ("m4a", "aac", "mp4"):
+        elif ext in ("m4a", "aac", "mp4", "m4b", "alac"):
             tags = audio.tags
             if tags and "covr" in tags and index < len(tags["covr"]):
                 from mutagen.mp4 import MP4Cover
@@ -43,7 +43,7 @@ def extract_cover_at(file_path: str, index: int = 0) -> Optional[Tuple[bytes, st
                 mime = "image/png" if tags["covr"][index].imageformat == MP4Cover.FORMAT_PNG else "image/jpeg"
                 return (data, mime)
 
-        elif ext == "ogg":
+        elif ext in ("ogg", "oga", "opus", "spx"):
             import base64, struct
             pic_tags = audio.get("metadata_block_picture")
             if pic_tags and index < len(pic_tags):
@@ -89,7 +89,7 @@ def list_covers(file_path: str) -> list:
         if audio is None:
             return covers
 
-        if ext == "mp3":
+        if ext in ("mp3", "aiff", "aif", "aifc", "wav", "wave"):
             tags = audio.tags
             if tags:
                 for i, key in enumerate(sorted(k for k in tags.keys() if k.startswith("APIC"))):
@@ -110,7 +110,7 @@ def list_covers(file_path: str) -> list:
                     "mime": pic.mime or "image/jpeg",
                     **_get_image_info(pic.data),
                 })
-        elif ext in ("m4a", "aac", "mp4"):
+        elif ext in ("m4a", "aac", "mp4", "m4b", "alac"):
             tags = audio.tags
             if tags and "covr" in tags:
                 for i, covr_item in enumerate(tags["covr"]):
@@ -122,7 +122,7 @@ def list_covers(file_path: str) -> list:
                         "mime": "image/jpeg",
                         **_get_image_info(data),
                     })
-        elif ext == "ogg":
+        elif ext in ("ogg", "oga", "opus", "spx"):
             import base64, struct
             pic_tags = audio.get("metadata_block_picture")
             if pic_tags:
@@ -159,7 +159,7 @@ def extract_cover(file_path: str) -> Optional[Tuple[bytes, str]]:
         if audio is None:
             return None
 
-        if ext == "mp3":
+        if ext in ("mp3", "aiff", "aif", "aifc", "wav", "wave"):
             tags = audio.tags
             if not tags:
                 return None
@@ -173,7 +173,7 @@ def extract_cover(file_path: str) -> Optional[Tuple[bytes, str]]:
                 pic = audio.pictures[0]
                 return (pic.data, pic.mime or "image/jpeg")
 
-        elif ext in ("m4a", "aac", "mp4"):
+        elif ext in ("m4a", "aac", "mp4", "m4b", "alac"):
             tags = audio.tags
             if tags and "covr" in tags:
                 covr = tags["covr"]
@@ -184,7 +184,7 @@ def extract_cover(file_path: str) -> Optional[Tuple[bytes, str]]:
                     mime = "image/png" if covr[0].imageformat == MP4Cover.FORMAT_PNG else "image/jpeg"
                     return (data, mime)
 
-        elif ext == "ogg":
+        elif ext in ("ogg", "oga", "opus", "spx"):
             # OGG: METADATA_BLOCK_PICTURE (base64)
             import base64
             import struct
@@ -278,13 +278,13 @@ def read_tags(file_path: str) -> dict:
             else:
                 result["bitrate"] = raw_bitrate
 
-        if ext == "mp3":
+        if ext in ("mp3", "aiff", "aif", "aifc", "wav", "wave"):
             _read_mp3(audio, result)
         elif ext == "flac":
             _read_flac(audio, result)
-        elif ext in ("m4a", "aac", "mp4"):
+        elif ext in ("m4a", "aac", "mp4", "m4b", "alac"):
             _read_m4a(audio, result)
-        elif ext == "ogg":
+        elif ext in ("ogg", "oga", "opus", "spx"):
             _read_ogg(audio, result)
 
     except Exception:

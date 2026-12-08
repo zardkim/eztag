@@ -45,7 +45,7 @@ def _find_and_embed_local_cover(file_path: str) -> bool:
 
 logger = logging.getLogger(__name__)
 
-SUPPORTED_EXTS = {".mp3", ".flac", ".m4a", ".aac", ".ogg"}
+from app.core.audio_formats import AUDIO_EXTS as SUPPORTED_EXTS  # 단일 출처
 
 
 class MusicScanner:
