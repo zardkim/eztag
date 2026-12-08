@@ -6,6 +6,10 @@ import { browseApi } from '../api/index.js'
 const _filesCache = new Map()   // path → { files, subfolders, warning, ts }
 const FILES_TTL_MS = 3 * 60 * 1000  // 3분
 
+// 큰 폴더 "그래도 불러오기"를 누른 경로. 저장/새로고침 때마다 다시 묻지 않도록
+// 세션 동안 기억한다. 새로고침(F5)하면 초기화된다.
+const _confirmedLargeFolders = new Set()
+
 // 디스크로 쪼개진 앨범 판정 — "Disc 1 / Disc 2", "CD1 / CD2", "디스크1" 등.
 // 이런 폴더는 앨범 하나가 디스크별로 나뉜 것이므로 한 번에 보여주는 쪽이 맞다.
 // Vol.N / Part N 은 별개 앨범인 경우가 많아 일부러 제외한다.
@@ -49,6 +53,8 @@ export const useBrowserStore = defineStore('browser', () => {
   // 브레드크럼으로 상위 폴더에 올라갔을 때, 방금 내려왔던 하위 폴더를 표시해 준다.
   // (폴더가 많으면 어디에 있다 왔는지 찾기 어렵다)
   const highlightFolderPath = ref(null)
+  // 큰 폴더 확인 대기 — { path, count, threshold } 이면 목록 대신 확인 화면을 띄운다
+  const pendingLargeFolder = ref(null)
   const folderSortKey = ref(localStorage.getItem('eztag-folder-sort-key') || 'name')
   const folderSortOrder = ref(localStorage.getItem('eztag-folder-sort-order') || 'asc')
   const subfolderMetaLoading = ref(false)
@@ -212,7 +218,7 @@ export const useBrowserStore = defineStore('browser', () => {
       .filter(g => g.files.length > 0)
   })
 
-  async function loadFiles(path, force = false) {
+  async function loadFiles(path, force = false, confirm = false) {
     // 새 폴더 요청이면 재시도 카운터 초기화
     if (selectedFolder.value?.path !== path) {
       _scanRetryCount = 0
@@ -242,10 +248,27 @@ export const useBrowserStore = defineStore('browser', () => {
     fileWarning.value = null
     checkedPaths.value = new Set()
     try {
+      const confirmed = confirm || _confirmedLargeFolders.has(path)
       const [filesRes, childrenRes] = await Promise.all([
-        browseApi.getFiles(path, force),
+        browseApi.getFiles(path, force, confirmed),
         browseApi.getChildren(path, force).catch(() => ({ data: [] })),
       ])
+
+      // 파일이 많으면 백엔드가 목록을 만들지 않고 개수만 돌려준다 → 확인 화면
+      if (filesRes.data?.too_many) {
+        const subs = Array.isArray(childrenRes.data) ? childrenRes.data : []
+        files.value = []
+        extraFiles.value = []
+        subfolders.value = subs
+        selectedFile.value = null
+        pendingLargeFolder.value = {
+          path,
+          count: filesRes.data.count,
+          threshold: filesRes.data.threshold,
+        }
+        return
+      }
+      pendingLargeFolder.value = null
       const fileList  = Array.isArray(filesRes.data) ? filesRes.data : (filesRes.data.files ?? [])
       const extraList = filesRes.data.extra_files ?? []
       const warning   = filesRes.data.warning ?? null
@@ -354,6 +377,15 @@ export const useBrowserStore = defineStore('browser', () => {
     await loadFiles(path, true)
   }
 
+  /** 큰 폴더 확인 화면에서 "그래도 불러오기". 이 폴더는 세션 동안 다시 묻지 않는다. */
+  async function confirmLargeFolder() {
+    const target = pendingLargeFolder.value?.path
+    if (!target) return
+    _confirmedLargeFolders.add(target)
+    pendingLargeFolder.value = null
+    await loadFiles(target, true, true)
+  }
+
   function invalidateFilesCache(path) {
     if (path) {
       _filesCache.delete(path)
@@ -415,6 +447,7 @@ export const useBrowserStore = defineStore('browser', () => {
     checkedPaths.value = new Set()
     folderFilterText.value = ''
     highlightFolderPath.value = null
+    pendingLargeFolder.value = null
     subfolders.value = []
     extraFiles.value = []
     albumDescription.value = null
@@ -445,6 +478,7 @@ export const useBrowserStore = defineStore('browser', () => {
     checkedPaths.value = new Set()
     folderFilterText.value = ''
     highlightFolderPath.value = null
+    pendingLargeFolder.value = null
     folderGroups.value = []
     isRecursiveMode.value = false
     albumDescription.value = null
@@ -465,6 +499,7 @@ export const useBrowserStore = defineStore('browser', () => {
     checkedPaths.value = new Set()
     folderFilterText.value = ''
     highlightFolderPath.value = null
+    pendingLargeFolder.value = null
     subfolders.value = []
     extraFiles.value = []
     albumDescription.value = null
@@ -569,7 +604,7 @@ export const useBrowserStore = defineStore('browser', () => {
     loading, error, fileWarning,
     checkedPaths, checkedFiles, isAllChecked,
     sortKey, sortOrder, breadcrumb, currentArea, mobileMenuOpen, wizardOpen, wizardPendingPreset,
-    isRecursiveMode, folderGroups, suppressAutoCombine, treeRefreshSignal, requestTreeRefresh,
+    isRecursiveMode, folderGroups, suppressAutoCombine, pendingLargeFolder, confirmLargeFolder, treeRefreshSignal, requestTreeRefresh,
     folderSortKey, folderSortOrder, sortedSubfolders, subfolderMetaLoading, folderFilterText,
     highlightFolderPath,
     setFolderSort, loadSubfolderMeta, setSort, setSortKey, setSortOrder,

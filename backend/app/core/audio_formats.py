@@ -31,3 +31,10 @@ NON_AUDIO_IGNORED: set[str] = {
     ".m3u", ".m3u8", ".pls", ".db", ".ini", ".sfv", ".accurip", ".pdf",
     ".zip", ".rar", ".7z", ".json", ".xml", ".jpg_large", ".ds_store",
 }
+
+
+# 이 개수를 넘는 폴더는 바로 읽지 않고 사용자 확인을 받는다.
+# 파일 수가 많으면 NAS 의 stat 비용과 브라우저의 표 렌더링이 함께 늘어
+# "눌렀는데 한참 멈춘 것처럼" 보인다. 확인 후 불러오면 기다릴 각오가 된다.
+# 700곡 정도는 그냥 떠야 하므로 선을 1000 에 둔다.
+LARGE_FOLDER_THRESHOLD = 1000

@@ -55,7 +55,7 @@ export const authApi = {
 export const browseApi = {
   getRoots: (withChildren = false, force = false) => client.get('/browse/roots', { params: { with_children: withChildren, force } }),
   getChildren: (path, force = false, meta = false) => client.get('/browse/children', { params: { path, force, meta } }),
-  getFiles: (path, force = false) => client.get('/browse/files', { params: { path, force } }),
+  getFiles: (path, force = false, confirm = false) => client.get('/browse/files', { params: { path, force, confirm } }),
   getCovers: (path) => client.get('/browse/covers', { params: { path } }),
   writeTags: (data) => client.post('/browse/write-tags', data),
   batchWriteTags: (data) => client.post('/browse/batch-write-tags', data),

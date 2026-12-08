@@ -28,7 +28,7 @@ from app.core.cue_parser import parse_cue_file, CUE_SEP
 
 router = APIRouter(prefix="/api/browse", tags=["browse"])
 
-from app.core.audio_formats import AUDIO_EXTS, NON_AUDIO_IGNORED  # 단일 출처
+from app.core.audio_formats import AUDIO_EXTS, NON_AUDIO_IGNORED, LARGE_FOLDER_THRESHOLD  # 단일 출처
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".tiff", ".tif"}
 
 # 반주/경음악 감지 패턴 (LRC 검색 및 YouTube MV 검색 건너뜀)
@@ -308,8 +308,9 @@ def _scan_untracked_files(folder_path: str, untracked: list[str]) -> None:
 def get_files(
     path: str = Query(...),
     force: bool = Query(False),
-    background_tasks: BackgroundTasks = None,
+    confirm: bool = Query(False, description="큰 폴더를 그래도 불러올지"),
     db: Session = Depends(get_db),
+    background_tasks: BackgroundTasks = None,
     _=Depends(get_current_user),
 ):
     """지정 폴더의 오디오 파일 목록 (DB 태그 정보 포함).
@@ -318,6 +319,10 @@ def get_files(
     - DB에 있는 파일은 mtime 체크 없이 즉시 DB 데이터 반환
     - DB에 없는 파일은 기본 파일 정보만 즉시 반환 (파일 열기 없음)
     - 미스캔 파일은 백그라운드에서 read_tags() 후 DB 등록
+
+    파일이 LARGE_FOLDER_THRESHOLD 를 넘고 confirm 이 아니면 목록을 만들지 않고
+    {too_many: true, count: N} 만 돌려준다. 세는 데는 scandir 만 쓰므로
+    stat 도 DB 조회도 하지 않는다 — 확인 전까지 비싼 일을 하지 않는다.
     """
     p = _validate_path(path, db, allow_workspace=True)
     if not p.is_dir():
@@ -327,6 +332,29 @@ def get_files(
         cached = _cache.get_files(str(p))
         if cached is not None:
             return cached
+
+    # ── 큰 폴더 확인 게이트 ──
+    if not confirm:
+        try:
+            with os.scandir(p) as sc:
+                audio_count = sum(
+                    1 for e in sc
+                    if e.is_file(follow_symlinks=False)
+                    and os.path.splitext(e.name)[1].lower() in AUDIO_EXTS
+                )
+        except OSError:
+            audio_count = 0
+        if audio_count > LARGE_FOLDER_THRESHOLD:
+            return {
+                "files": [],
+                "extra_files": [],
+                "warning": None,
+                "album_description": None,
+                "has_eztag_report": False,
+                "too_many": True,
+                "count": audio_count,
+                "threshold": LARGE_FOLDER_THRESHOLD,
+            }
 
     files = []
     warning = None

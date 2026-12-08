@@ -554,7 +554,9 @@
           <p class="text-gray-400 text-sm">{{ $t('common.loading') }}</p>
         </div>
 
-        <div v-else-if="browserStore.files.length === 0 && (browserStore.subfolders?.length ?? 0) === 0" class="flex flex-col items-center justify-center h-32 text-center p-4">
+        <!-- 큰 폴더 확인 대기 중에는 files/subfolders 가 비어 있지만 "폴더가 없습니다"가
+             아니다. 확인 패널을 띄워야 하므로 이 빈 상태에서 제외한다. -->
+        <div v-else-if="!browserStore.pendingLargeFolder && browserStore.files.length === 0 && (browserStore.subfolders?.length ?? 0) === 0" class="flex flex-col items-center justify-center h-32 text-center p-4">
           <p class="text-gray-400 text-sm">{{ $t('browser.noFiles') }}</p>
         </div>
 
@@ -582,6 +584,29 @@
               class="ml-auto shrink-0 px-2 py-0.5 rounded-lg text-[11px] text-indigo-700 dark:text-indigo-300 border border-indigo-300 dark:border-indigo-700 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 transition-colors"
               @click="browserStore.exitRecursive()"
             >{{ t('browser.recursiveExit') }}</button>
+          </div>
+
+          <!-- 큰 폴더: 바로 읽지 않고 확인을 받는다 -->
+          <div v-if="browserStore.pendingLargeFolder" class="mx-4 mt-3 px-4 py-4 rounded-2xl border-2 border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-900/20">
+            <div class="flex items-start gap-3">
+              <span class="text-xl shrink-0">⏳</span>
+              <div class="min-w-0 flex-1">
+                <p class="text-sm font-semibold text-amber-900 dark:text-amber-200">
+                  {{ t('browser.largeFolderTitle', { n: browserStore.pendingLargeFolder.count }) }}
+                </p>
+                <p class="text-xs text-amber-800/80 dark:text-amber-300/80 mt-1 leading-relaxed">
+                  {{ t('browser.largeFolderBody', { threshold: browserStore.pendingLargeFolder.threshold }) }}
+                </p>
+                <div class="flex flex-wrap items-center gap-2 mt-3">
+                  <button
+                    class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold transition-colors disabled:opacity-60"
+                    :disabled="browserStore.loading"
+                    @click="browserStore.confirmLargeFolder()"
+                  >{{ browserStore.loading ? t('common.loading') : t('browser.largeFolderLoad') }}</button>
+                  <span class="text-[11px] text-amber-700/70 dark:text-amber-400/70">{{ t('browser.largeFolderHint') }}</span>
+                </div>
+              </div>
+            </div>
           </div>
 
           <!-- 하위 폴더 그리드 -->
