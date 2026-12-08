@@ -399,10 +399,14 @@ def get_files(
                 for t in db.query(Track).filter(Track.file_path.in_(str_paths)).all()
             }
 
+        stat_failed: list[str] = []
         for item in audio_items:
             try:
                 stat = item.stat()
-            except OSError:
+            except OSError as e:
+                # 조용히 건너뛰면 "파일이 분명히 있는데 목록에 없다"가 된다.
+                # 개수를 세어 두었다가 경고로 알리고 로그에도 남긴다.
+                stat_failed.append(f"{item.name}: {e.__class__.__name__}")
                 continue
 
             track = tracks_map.get(str(item))
@@ -478,6 +482,12 @@ def get_files(
                 })
                 untracked_paths.append(str(item))
 
+        if stat_failed:
+            _log.warning(
+                "[browse/files] %s: stat 실패 %d개 — %s",
+                p, len(stat_failed), "; ".join(stat_failed[:10]),
+            )
+
         # 목록에서 빠진 파일 알리기 — 조용히 사라지면 원인을 찾기 어렵다.
         # (이미지·가사·CUE 등 음악 폴더에 흔한 보조 파일은 세지 않는다)
         skipped: dict[str, int] = {}
@@ -488,10 +498,15 @@ def get_files(
             if ext in AUDIO_EXTS or ext in NON_AUDIO_IGNORED or not ext:
                 continue
             skipped[ext] = skipped.get(ext, 0) + 1
+        notes = []
         if skipped:
             total_skipped = sum(skipped.values())
             exts = ", ".join(sorted(skipped))
-            warning = f"지원하지 않는 형식 {total_skipped}개는 목록에서 제외했습니다 ({exts})"
+            notes.append(f"지원하지 않는 형식 {total_skipped}개 제외 ({exts})")
+        if stat_failed:
+            notes.append(f"읽을 수 없는 파일 {len(stat_failed)}개 제외 (권한/경로 확인 필요)")
+        if notes:
+            warning = " · ".join(notes)
 
         # CUE 트랙 추가 (track_no 기준 정렬)
         if cue_tracks:
