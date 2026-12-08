@@ -37,14 +37,21 @@
         <p class="mt-0.5 text-[11px] font-mono text-gray-500 dark:text-gray-400 break-all" :title="relativeFolderPath">{{ relativeFolderPath }}</p>
       </div>
 
-      <!-- 오디오 파일명 — 본문 테이블에는 파일명 컬럼이 없으므로 여기가 유일한 확인 지점 -->
+      <!-- 오디오 파일명 — 본문 테이블에는 파일명 컬럼이 없으므로 여기가 유일한 확인 지점.
+           파일이 많아도 전부 볼 수 있어야 하므로 자르지 않고, 길면 접어서 보여준다. -->
       <div v-if="browserStore.files.length > 0">
         <p class="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-gray-400 dark:text-gray-600">
           {{ $t('browser.audioFiles') }} <span class="font-mono">{{ browserStore.files.length }}</span>
+          <!-- 디스크에서 본 수와 다르면 어딘가에서 빠진 것 — 숨기지 않고 드러낸다 -->
+          <span
+            v-if="browserStore.audioTotal && browserStore.audioTotal !== browserStore.files.length"
+            class="ml-1 font-mono text-amber-600 dark:text-amber-400"
+            :title="$t('browser.audioCountMismatch')"
+          >/ {{ browserStore.audioTotal }} ⚠</span>
         </p>
-        <div class="space-y-0.5">
+        <div class="space-y-0.5" :class="fileListExpanded ? 'max-h-[60vh] overflow-y-auto pr-1' : ''">
           <div
-            v-for="file in browserStore.files"
+            v-for="file in visibleFiles"
             :key="file.path"
             class="flex items-center gap-1.5 px-2 py-1 rounded cursor-pointer transition-colors text-[11px]"
             :class="browserStore.selectedFile?.path === file.path
@@ -57,6 +64,15 @@
             <span class="flex-1 truncate" :title="file.filename">{{ file.filename }}</span>
           </div>
         </div>
+        <button
+          v-if="browserStore.files.length > FILE_FOLD_LIMIT"
+          class="mt-1.5 w-full py-1 rounded-lg text-[11px] text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800 hover:bg-indigo-50 dark:hover:bg-indigo-900/20 transition-colors"
+          @click="fileListExpanded = !fileListExpanded"
+        >
+          {{ fileListExpanded
+            ? $t('browser.showLess')
+            : $t('browser.showAllFiles', { n: browserStore.files.length - FILE_FOLD_LIMIT }) }}
+        </button>
       </div>
 
       <!-- 커버 이미지 -->
@@ -165,7 +181,7 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { browseApi } from '../api/index.js'
 import { useBrowserStore } from '../stores/browser.js'
@@ -183,6 +199,16 @@ const viewerImage = ref(null)
 
 const folder = computed(() => browserStore.selectedFolder)
 const area = computed(() => browserStore.currentArea)
+
+// 파일이 많은 폴더에서 패널이 끝없이 길어지지 않도록 접어둔다.
+// 자르는 게 아니라 접는 것이다 — 펼치면 전부 볼 수 있다.
+const FILE_FOLD_LIMIT = 50
+const fileListExpanded = ref(false)
+const visibleFiles = computed(() =>
+  fileListExpanded.value ? browserStore.files : browserStore.files.slice(0, FILE_FOLD_LIMIT)
+)
+// 폴더가 바뀌면 다시 접는다
+watch(() => browserStore.selectedFolder?.path, () => { fileListExpanded.value = false })
 
 const imageFiles = computed(() => browserStore.extraFiles.filter(f => f.file_type === 'image'))
 const htmlFiles  = computed(() => browserStore.extraFiles.filter(f => f.file_type === 'html'))

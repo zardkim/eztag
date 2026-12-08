@@ -358,6 +358,7 @@ def get_files(
 
     files = []
     warning = None
+    audio_total = 0          # 디스크에서 오디오로 인식한 수 (표시된 수와 다르면 뭔가 누락된 것)
     untracked_paths = []  # 백그라운드 스캔 대상
 
     # .lrc 파일 집합: 폴더 내 한 번에 수집 (per-file stat 대신)
@@ -399,6 +400,7 @@ def get_files(
                 for t in db.query(Track).filter(Track.file_path.in_(str_paths)).all()
             }
 
+        audio_total = len(audio_items)
         stat_failed: list[str] = []
         for item in audio_items:
             try:
@@ -587,7 +589,19 @@ def get_files(
                 if not file_entry.get("youtube_url") and file_entry.get("filename") in yt_map:
                     file_entry["youtube_url"] = yt_map[file_entry["filename"]]
 
-    result = {"files": files, "extra_files": extra_files, "warning": warning, "album_description": album_description, "has_eztag_report": has_eztag_report}
+    # audio_total 은 "디스크에서 오디오로 인식한 수", files 는 "실제로 내려준 수".
+    # 둘이 다르면 어딘가에서 조용히 빠진 것이므로 화면에서 바로 보이게 함께 보낸다.
+    if audio_total and audio_total != len(files):
+        _log.warning("[browse/files] %s: 디스크 %d개 중 %d개만 반환", p, audio_total, len(files))
+
+    result = {
+        "files": files,
+        "extra_files": extra_files,
+        "warning": warning,
+        "album_description": album_description,
+        "has_eztag_report": has_eztag_report,
+        "audio_total": audio_total,
+    }
     if not warning:
         _cache.set_files(str(p), result)
 

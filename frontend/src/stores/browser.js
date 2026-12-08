@@ -46,6 +46,8 @@ export const useBrowserStore = defineStore('browser', () => {
   const extraFiles = ref([])   // [{ filename, path, file_type, file_size, modified_time, is_eztag? }, ...]
   const albumDescription = ref(null)
   const hasEztagReport = ref(false)  // 폴더에 eztag 생성 HTML 파일 존재 여부
+  // 디스크에서 오디오로 인식한 수. files.length 와 다르면 어딘가에서 누락된 것이다.
+  const audioTotal = ref(0)
   const subfolders = ref([])   // [{ name, path }, ...] (meta=true 일 때만 has_children/has_audio/modified_time 포함)
   // 하위 폴더 목록 정렬 — 'name' | 'modified_time'
   // 하위 폴더 목록 검색어 (폴더를 옮기면 비운다)
@@ -275,11 +277,13 @@ export const useBrowserStore = defineStore('browser', () => {
       const subs      = Array.isArray(childrenRes.data) ? childrenRes.data : []
       const desc      = filesRes.data.album_description ?? null
       const hasEztag  = filesRes.data.has_eztag_report ?? false
+      const audioAll  = filesRes.data.audio_total ?? 0
 
       files.value = fileList
       extraFiles.value = extraList
       albumDescription.value = desc
       hasEztagReport.value = hasEztag
+      audioTotal.value = audioAll
       fileWarning.value = warning
       subfolders.value = subs
       selectedFile.value = null
@@ -600,7 +604,7 @@ export const useBrowserStore = defineStore('browser', () => {
   }
 
   return {
-    selectedFolder, selectedFile, selectedExtraFile, files, extraFiles, albumDescription, hasEztagReport, subfolders, displayFiles, displayGroups,
+    selectedFolder, selectedFile, selectedExtraFile, files, extraFiles, albumDescription, hasEztagReport, audioTotal, subfolders, displayFiles, displayGroups,
     loading, error, fileWarning,
     checkedPaths, checkedFiles, isAllChecked,
     sortKey, sortOrder, breadcrumb, currentArea, mobileMenuOpen, wizardOpen, wizardPendingPreset,
