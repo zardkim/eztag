@@ -494,7 +494,10 @@ onMounted(async () => {
     const { data } = await configApi.get()
     const c = data.config
     providerConfig.value = {
-      spotify:               (c.spotify_enabled?.value ?? 'true') === 'true',
+      // 백엔드(_spotify_enabled)와 같은 규칙: 활성화 + Client ID/Secret 이 둘 다 있어야 한다.
+      // 플래그만 보면 키가 없어도 소스 목록에 떠서, 골라도 조용히 결과가 비었다.
+      spotify:               (c.spotify_enabled?.value ?? 'true') === 'true'
+                             && !!(c.spotify_client_id?.value) && !!(c.spotify_client_secret?.value),
       bugs:                  (c.bugs_enabled?.value ?? 'true') === 'true',
       apple_music:           c.apple_music_enabled?.value === 'true',
       apple_music_classical: c.apple_music_classical_enabled?.value === 'true',
@@ -510,8 +513,10 @@ onMounted(async () => {
       ? props.initialProviders.filter(p => providerConfig.value[p])
       : allEnabled
   } catch {
-    providerConfig.value = { spotify: true, bugs: true, apple_music: false, apple_music_classical: false, melon: true, discogs: false, musicbrainz: false }
-    selectedProviders.value = props.initialProviders ?? ['spotify', 'bugs', 'melon']
+    // 설정을 못 읽은 상태에서는 Spotify 를 켜지 않는다 — 키 유무를 알 수 없고,
+    // 키가 없으면 백엔드가 건너뛰어 "골라도 빈 결과" 가 된다.
+    providerConfig.value = { spotify: false, bugs: true, apple_music: false, apple_music_classical: false, melon: true, discogs: false, musicbrainz: false }
+    selectedProviders.value = props.initialProviders ?? ['bugs', 'melon']
   }
 
   // 초기 검색 모드: 아티스트+앨범명 둘 다 있으면 artist_album, 아니면 album

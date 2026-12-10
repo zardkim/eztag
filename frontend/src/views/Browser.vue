@@ -1355,7 +1355,10 @@ async function loadProviders() {
     const { data } = await configApi.get()
     const c = data.config
     const enabled = {
-      spotify:               (c.spotify_enabled?.value ?? 'true') === 'true',
+      // 백엔드(_spotify_enabled)와 같은 규칙: 활성화 + Client ID/Secret 이 둘 다 있어야 한다.
+      // 플래그만 보면 키가 없어도 소스 목록에 떠서, 골라도 조용히 결과가 비었다.
+      spotify:               (c.spotify_enabled?.value ?? 'true') === 'true'
+                             && !!(c.spotify_client_id?.value) && !!(c.spotify_client_secret?.value),
       bugs:                  (c.bugs_enabled?.value ?? 'true') === 'true',
       melon:                 (c.melon_enabled?.value ?? 'true') === 'true',
       apple_music:           c.apple_music_enabled?.value === 'true',
