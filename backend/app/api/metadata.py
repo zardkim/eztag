@@ -8,7 +8,7 @@ GET  /api/metadata/album-tracks - Spotify 앨범 트랙 목록
 import json
 import logging
 import time
-import requests as _requests
+import requests
 from pathlib import Path
 from typing import Optional, Literal, List
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -19,18 +19,10 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import Track
 from app.core.auth import get_current_user
-from app.core.config_store import get_config
 from app.core.tag_writer import write_tags
 from app.core.tag_writer import write_cover as _write_cover_fn
 import app.core.cache as _cache
-from app.core.metadata import spotify as sp_mod
-from app.core.metadata import apple_music as am_mod
-from app.core.metadata import apple_music_classical as amc_mod
-from app.core.metadata import melon as ml_mod
-from app.core.metadata import bugs as bg_mod
-from app.core.metadata import discogs as dc_mod
-from app.core.metadata import musicbrainz as mbz_mod
-from app.core.metadata.normalize import normalize_result, normalize_results
+from app.core.metadata import registry
 from app.core.filename_parser import parse_filename_by_pattern
 from app.core.metadata.matcher import find_best_match, normalize_search_query
 from app.core.tag_reader import read_tags as _read_tags
@@ -49,27 +41,12 @@ _IMG_UA = "eztag/1.0 (+https://github.com/zardkim/eztag)"
 
 def _fetch_image(url: str, timeout: int = 15):
     """커버 이미지를 받아 (bytes, content_type) 로 돌려준다."""
-    import requests as _r
-    resp = _r.get(url, headers={"User-Agent": _IMG_UA}, timeout=timeout, allow_redirects=True)
+    resp = requests.get(url, headers={"User-Agent": _IMG_UA}, timeout=timeout, allow_redirects=True)
     resp.raise_for_status()
     ctype = (resp.headers.get("content-type") or "image/jpeg").split(";")[0].strip()
     if not ctype.startswith("image/"):
         raise ValueError(f"이미지가 아닌 응답: {ctype}")
     return resp.content, ctype
-
-
-def _get_spotify_creds(db: Session) -> tuple[str, str]:
-    return (
-        get_config(db, "spotify_client_id") or "",
-        get_config(db, "spotify_client_secret") or "",
-    )
-
-
-def _spotify_enabled(db: Session) -> bool:
-    if get_config(db, "spotify_enabled") != "true":
-        return False
-    cid, secret = _get_spotify_creds(db)
-    return bool(cid and secret)
 
 
 # ── 엔드포인트 ────────────────────────────────────────────────────────────
@@ -87,69 +64,8 @@ def search_metadata(
     provider 파라미터 없으면 활성화된 전체를 병렬 조회 후 합산.
     """
     results = []
-
-    # Spotify
-    if (provider is None or provider == "spotify") and _spotify_enabled(db):
-        cid, secret = _get_spotify_creds(db)
-        try:
-            if type == "track":
-                items = sp_mod.search_tracks(q, cid, secret, limit)
-            else:
-                items = sp_mod.search_albums(q, cid, secret, limit)
-            results.extend(normalize_results(items))
-        except Exception as e:
-            logger.warning(f"Spotify search error: {e}")
-
-    # Apple Music
-    if (provider is None or provider == "apple_music") and get_config(db, "apple_music_enabled") == "true":
-        storefront = get_config(db, "apple_music_storefront") or "kr"
-        if type == "track":
-            results.extend(normalize_results(am_mod.search_tracks(q, storefront=storefront, limit=limit)))
-        else:
-            results.extend(normalize_results(am_mod.search_albums(q, storefront=storefront, limit=limit)))
-
-    # Apple Music Classical
-    if (provider is None or provider == "apple_music_classical") and get_config(db, "apple_music_classical_enabled") == "true":
-        storefront = get_config(db, "apple_music_classical_storefront") or "us"
-        if type == "track":
-            results.extend(normalize_results(amc_mod.search_tracks(q, storefront=storefront, limit=limit)))
-        else:
-            results.extend(normalize_results(amc_mod.search_albums(q, storefront=storefront, limit=limit)))
-
-    # Melon
-    if (provider is None or provider == "melon") and get_config(db, "melon_enabled") == "true":
-        if type == "track":
-            results.extend(normalize_results(ml_mod.search_tracks(q)))
-        else:
-            results.extend(normalize_results(ml_mod.search_albums(q)))
-
-    # Bugs (stub)
-    if (provider is None or provider == "bugs") and get_config(db, "bugs_enabled") == "true":
-        if type == "track":
-            results.extend(normalize_results(bg_mod.search_tracks(q)))
-        else:
-            results.extend(normalize_results(bg_mod.search_albums(q)))
-
-    # Discogs — 외국 앨범/재발매/기념반 카탈로그가 촘촘하다
-    if (provider is None or provider == "discogs") and get_config(db, "discogs_enabled") == "true":
-        token = get_config(db, "discogs_token") or ""
-        try:
-            if type == "track":
-                results.extend(normalize_results(dc_mod.search_tracks(q, limit=limit, token=token)))
-            else:
-                results.extend(normalize_results(dc_mod.search_albums(q, limit=limit, token=token)))
-        except Exception as e:
-            logger.warning(f"Discogs search error: {e}")
-
-    # MusicBrainz — 디스크 구성이 정확해 박스셋/합본에 강하다 (1초당 1회 제한)
-    if (provider is None or provider == "musicbrainz") and get_config(db, "musicbrainz_enabled") == "true":
-        try:
-            if type == "track":
-                results.extend(normalize_results(mbz_mod.search_tracks(q, limit=limit)))
-            else:
-                results.extend(normalize_results(mbz_mod.search_albums(q, limit=limit)))
-        except Exception as e:
-            logger.warning(f"MusicBrainz search error: {e}")
+    for spec in registry.active(db, only=provider):
+        results.extend(registry.search(spec, db, q, type, limit))
 
     return {"query": q, "type": type, "total": len(results), "results": results}
 
@@ -166,14 +82,10 @@ def search_for_track(track_id: int, db: Session = Depends(get_db)):
 
     query = f"{track.title} {track.artist or ''}".strip()
 
+    # 예전에는 Spotify 만 봤다. 키가 없으면 결과가 늘 비었다.
     results = []
-
-    if _spotify_enabled(db):
-        cid, secret = _get_spotify_creds(db)
-        try:
-            results = sp_mod.search_tracks(query, cid, secret, limit=5)
-        except Exception as e:
-            logger.warning(f"Spotify search error: {e}")
+    for spec in registry.active(db):
+        results.extend(registry.search(spec, db, query, "track", 5))
 
     return {
         "track_id": track_id,
@@ -194,80 +106,12 @@ def get_album_tracks(
     if not album_id:
         raise HTTPException(status_code=400, detail="provider_id 또는 spotify_album_id가 필요합니다")
 
-    if provider == "bugs":
-        if get_config(db, "bugs_enabled") != "true":
-            raise HTTPException(status_code=503, detail="Bugs가 비활성화 상태입니다")
-        result = bg_mod.get_album_tracks(album_id)
-        return {
-            "provider":    "bugs",
-            "provider_id": album_id,
-            "album":       normalize_result(result.get("album", {})),
-            "tracks":      normalize_results(result.get("tracks", [])),
-        }
-
-    if provider == "discogs":
-        if get_config(db, "discogs_enabled") != "true":
-            raise HTTPException(status_code=503, detail="Discogs가 비활성화 상태입니다")
-        result = dc_mod.get_album_tracks(album_id, token=get_config(db, "discogs_token") or "")
-        return {
-            "provider":    "discogs",
-            "provider_id": album_id,
-            "album":       normalize_result(result.get("album", {})),
-            "tracks":      normalize_results(result.get("tracks", [])),
-        }
-
-    if provider == "musicbrainz":
-        if get_config(db, "musicbrainz_enabled") != "true":
-            raise HTTPException(status_code=503, detail="MusicBrainz가 비활성화 상태입니다")
-        result = mbz_mod.get_album_tracks(album_id)
-        return {
-            "provider":    "musicbrainz",
-            "provider_id": album_id,
-            "album":       normalize_result(result.get("album", {})),
-            "tracks":      normalize_results(result.get("tracks", [])),
-        }
-
-    if provider == "melon":
-        if get_config(db, "melon_enabled") != "true":
-            raise HTTPException(status_code=503, detail="Melon이 비활성화 상태입니다")
-        result = ml_mod.get_album_tracks(album_id)
-        return {
-            "provider":    "melon",
-            "provider_id": album_id,
-            "album":       normalize_result(result.get("album", {})),
-            "tracks":      normalize_results(result.get("tracks", [])),
-        }
-
-    if provider == "apple_music":
-        if get_config(db, "apple_music_enabled") != "true":
-            raise HTTPException(status_code=503, detail="Apple Music이 비활성화 상태입니다")
-        storefront = get_config(db, "apple_music_storefront") or "kr"
-        result = am_mod.get_album_tracks(album_id, storefront=storefront)
-        return {
-            "provider":    "apple_music",
-            "provider_id": album_id,
-            "album":       normalize_result(result.get("album", {})),
-            "tracks":      normalize_results(result.get("tracks", [])),
-        }
-
-    if provider == "apple_music_classical":
-        if get_config(db, "apple_music_classical_enabled") != "true":
-            raise HTTPException(status_code=503, detail="Apple Music Classical이 비활성화 상태입니다")
-        storefront = get_config(db, "apple_music_classical_storefront") or "us"
-        result = amc_mod.get_album_tracks(album_id, storefront=storefront)
-        return {
-            "provider":    "apple_music_classical",
-            "provider_id": album_id,
-            "album":       normalize_result(result.get("album", {})),
-            "tracks":      normalize_results(result.get("tracks", [])),
-        }
-
-    # 기본: Spotify
-    if not _spotify_enabled(db):
-        raise HTTPException(status_code=503, detail="Spotify가 비활성화 상태입니다")
-    cid, secret = _get_spotify_creds(db)
-    tracks = sp_mod.get_album_tracks(album_id, cid, secret)
-    return {"provider": "spotify", "spotify_album_id": album_id, "tracks": tracks}
+    spec = registry.BY_KEY.get(provider)
+    if spec is None:
+        raise HTTPException(status_code=400, detail=f"알 수 없는 provider: {provider}")
+    if not registry.is_enabled(spec, db):
+        raise HTTPException(status_code=503, detail=f"{spec.label}가 비활성화 상태입니다")
+    return registry.album_tracks(spec, db, album_id)
 
 
 class ApplyMetaBody(BaseModel):
@@ -312,7 +156,6 @@ def apply_metadata(track_id: int, body: ApplyMetaBody, db: Session = Depends(get
     # 단일 트랙 apply 시 커버도 함께 처리 (applyToMatchingTrack 단건용)
     if body.cover_url:
         try:
-            import requests as _req
             from pathlib import Path as _Path
             img_data, content_type = _fetch_image(body.cover_url)
             # Front Cover(type 3)만 교체 (write_cover 내부에서 처리)
@@ -385,7 +228,6 @@ def apply_metadata_by_path(
 
     if body.cover_url:
         try:
-            import requests as _req
             from pathlib import Path as _Path
             from app.core.tag_writer import write_cover as _write_cover
             img_data, content_type = _fetch_image(body.cover_url)
@@ -435,7 +277,6 @@ def apply_album_cover(
     from app.core.tag_writer import write_cover as _write_cover
     from app.models import Album
     from pathlib import Path
-    import requests as _req
 
     album = db.query(Album).filter(Album.id == body.album_id).first()
     if not album:
@@ -497,46 +338,10 @@ def apply_album_cover(
 # ── 파일명 자동태그 ────────────────────────────────────────────────────────
 
 def _search_tracks_by_providers(q: str, providers: list, db: Session) -> list:
-    """활성화된 provider에서 트랙 검색 후 결과 합산."""
+    """활성화된 provider 에서 트랙 검색 후 결과 합산."""
     results = []
-    if "spotify" in providers and _spotify_enabled(db):
-        cid, secret = _get_spotify_creds(db)
-        try:
-            results.extend(normalize_results(sp_mod.search_tracks(q, cid, secret, limit=5)))
-        except Exception as e:
-            logger.warning(f"Spotify search error for '{q}': {e}")
-    if "apple_music" in providers and get_config(db, "apple_music_enabled") == "true":
-        try:
-            sf = get_config(db, "apple_music_storefront") or "kr"
-            results.extend(normalize_results(am_mod.search_tracks(q, storefront=sf, limit=5)))
-        except Exception as e:
-            logger.warning(f"Apple Music search error for '{q}': {e}")
-    if "apple_music_classical" in providers and get_config(db, "apple_music_classical_enabled") == "true":
-        try:
-            sf = get_config(db, "apple_music_classical_storefront") or "us"
-            results.extend(normalize_results(amc_mod.search_tracks(q, storefront=sf, limit=5)))
-        except Exception as e:
-            logger.warning(f"Apple Music Classical search error for '{q}': {e}")
-    if "melon" in providers and get_config(db, "melon_enabled") == "true":
-        try:
-            results.extend(normalize_results(ml_mod.search_tracks(q)))
-        except Exception as e:
-            logger.warning(f"Melon search error for '{q}': {e}")
-    if "bugs" in providers and get_config(db, "bugs_enabled") == "true":
-        try:
-            results.extend(normalize_results(bg_mod.search_tracks(q)))
-        except Exception as e:
-            logger.warning(f"Bugs search error for '{q}': {e}")
-    if "discogs" in providers and get_config(db, "discogs_enabled") == "true":
-        try:
-            results.extend(normalize_results(dc_mod.search_tracks(q, limit=5, token=get_config(db, "discogs_token") or "")))
-        except Exception as e:
-            logger.warning(f"Discogs search error for '{q}': {e}")
-    if "musicbrainz" in providers and get_config(db, "musicbrainz_enabled") == "true":
-        try:
-            results.extend(normalize_results(mbz_mod.search_tracks(q, limit=5)))
-        except Exception as e:
-            logger.warning(f"MusicBrainz search error for '{q}': {e}")
+    for spec in registry.active(db, allowed=providers):
+        results.extend(registry.search(spec, db, q, "track", 5))
     return results
 
 
