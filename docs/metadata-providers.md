@@ -12,6 +12,9 @@ eztag가 붙어 있는 외부 소스 10곳이 **무엇을 줄 수 있고**, **�
 | provider | 종류 | 접근 방식 | 인증 | 설정 키 | 기본값 | 제한 |
 |---|---|---|---|---|---|---|
 | Spotify | 메타데이터 | 공식 API (spotipy) | Client ID/Secret **필수** | `spotify_enabled`, `spotify_client_id`, `spotify_client_secret` | ON | API 쿼터 |
+
+> **Spotify 현황(2026-12)**: 자격증명이 없어 동작 검증이 불가능하다. 키가 비어 있으면
+> 백엔드가 건너뛰고(`_spotify_enabled`) 프런트 소스 목록에서도 빠진다. 키를 넣으면 다시 나타난다.
 | Apple Music | 메타데이터 | **HTML 파싱** | 없음 | `apple_music_enabled`, `apple_music_storefront` | OFF (kr) | — |
 | Apple Music Classical | 메타데이터 | **HTML 파싱** | 없음 | `apple_music_classical_enabled`, `..._storefront` | OFF (us) | — |
 | Melon | 메타데이터 | **HTML 파싱** | 없음 | `melon_enabled` | ON | — |
