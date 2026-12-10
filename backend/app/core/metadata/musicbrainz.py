@@ -9,11 +9,10 @@ MusicBrainz 를 이용한 메타데이터 검색.
 """
 import logging
 import re
-import threading
-import time
 from typing import Optional
 
 import requests
+from app.core.metadata._common import Throttle, parse_year
 
 logger = logging.getLogger(__name__)
 
@@ -26,8 +25,6 @@ _TIMEOUT = 20
 # 1초당 1회 — 자동태그가 파일마다 순차로 검색하므로 모듈 안에서 직접 지킨다.
 # 호출부에 맡기면 503 이 나고, 결과가 빈 리스트로 보여 "결과 없음" 과 구분이 안 된다.
 _MIN_INTERVAL = 1.1
-_lock = threading.Lock()
-_last_call = 0.0
 
 # 오디오로 취급할 매체. 박스셋에는 Blu-ray/DVD-Video 가 섞여 들어오는데
 # 이걸 그대로 두면 유일한 CD 가 "디스크 4" 가 되어 실제 파일과 어긋난다.
@@ -38,13 +35,12 @@ _AUDIO_FORMATS = {
 }
 
 
+_throttler = Throttle(_MIN_INTERVAL)
+
+
 def _throttle() -> None:
-    global _last_call
-    with _lock:
-        gap = time.monotonic() - _last_call
-        if gap < _MIN_INTERVAL:
-            time.sleep(_MIN_INTERVAL - gap)
-        _last_call = time.monotonic()
+    """레이트리밋을 넘기면 결과가 빈 리스트로 보여 원인 파악이 어렵다."""
+    _throttler.wait()
 
 
 def _get(path: str, params: dict) -> Optional[dict]:
@@ -76,12 +72,8 @@ def _credit(ac: list) -> str:
     )
 
 
-def _year(date: str) -> Optional[int]:
-    try:
-        y = int((date or "")[:4])
-        return y if 1000 < y < 2200 else None
-    except (TypeError, ValueError):
-        return None
+def _year(value) -> Optional[int]:
+    return parse_year(value)
 
 
 def _cover_url(mbid: str) -> str:

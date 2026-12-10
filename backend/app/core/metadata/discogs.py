@@ -9,12 +9,11 @@ Discogs API 를 이용한 메타데이터 검색.
 """
 import logging
 import re
-import threading
-import time
 from typing import Optional
 from urllib.parse import quote
 
 import requests
+from app.core.metadata._common import Throttle, parse_year
 
 logger = logging.getLogger(__name__)
 
@@ -25,18 +24,14 @@ _TIMEOUT = 15
 # 비인증 25/분 = 2.4초당 1회. 안전하게 간격을 둔다.
 # (토큰이 있으면 60/분이지만, 호출부가 토큰 유무를 모르므로 보수적으로 잡는다)
 _MIN_INTERVAL = 1.2
-_lock = threading.Lock()
-_last_call = 0.0
+
+
+_throttler = Throttle(_MIN_INTERVAL)
 
 
 def _throttle() -> None:
-    """레이트리밋 초과 시 429 가 오고 결과가 빈 리스트로 보여 원인 파악이 어렵다."""
-    global _last_call
-    with _lock:
-        gap = time.monotonic() - _last_call
-        if gap < _MIN_INTERVAL:
-            time.sleep(_MIN_INTERVAL - gap)
-        _last_call = time.monotonic()
+    """레이트리밋을 넘기면 결과가 빈 리스트로 보여 원인 파악이 어렵다."""
+    _throttler.wait()
 
 
 def _get(path: str, params: dict, token: str = "") -> Optional[dict]:
@@ -56,12 +51,8 @@ def _get(path: str, params: dict, token: str = "") -> Optional[dict]:
         return None
 
 
-def _year(v) -> Optional[int]:
-    try:
-        y = int(str(v)[:4])
-        return y if 1000 < y < 2200 else None
-    except (TypeError, ValueError):
-        return None
+def _year(value) -> Optional[int]:
+    return parse_year(value)
 
 
 def _clean_artist(name: str) -> str:
