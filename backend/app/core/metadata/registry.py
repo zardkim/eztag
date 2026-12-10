@@ -46,7 +46,6 @@ class ProviderSpec:
     needs: tuple = ()
     search_args: ArgsFn = _no_args
     detail_args: Callable[[Session], tuple] = lambda db: ((), {})
-    default_enabled: bool = False
 
 
 def _spotify_creds(db: Session) -> tuple[str, str]:
@@ -65,7 +64,6 @@ PROVIDERS: tuple[ProviderSpec, ...] = (
         needs=("spotify_client_id", "spotify_client_secret"),
         search_args=lambda db, limit: ((*_spotify_creds(db), limit), {}),
         detail_args=lambda db: (_spotify_creds(db), {}),
-        default_enabled=True,
     ),
     ProviderSpec(
         key="apple_music", label="Apple Music", module=_am,
@@ -85,9 +83,9 @@ PROVIDERS: tuple[ProviderSpec, ...] = (
     ),
     # Melon·Bugs 의 검색 함수는 limit 을 받지 않는다 (사이트가 주는 만큼 가져온다)
     ProviderSpec(key="melon", label="Melon", module=_melon,
-                 config_key="melon_enabled", default_enabled=True),
+                 config_key="melon_enabled"),
     ProviderSpec(key="bugs", label="Bugs", module=_bugs,
-                 config_key="bugs_enabled", default_enabled=True),
+                 config_key="bugs_enabled"),
     ProviderSpec(
         key="discogs", label="Discogs", module=_discogs,
         config_key="discogs_enabled",
@@ -106,10 +104,12 @@ BY_KEY = {p.key: p for p in PROVIDERS}
 
 
 def is_enabled(spec: ProviderSpec, db: Session) -> bool:
-    """활성화 설정 + 필수 설정값이 모두 있어야 쓸 수 있다."""
-    raw = get_config(db, spec.config_key)
-    on = (raw == "true") if raw is not None else spec.default_enabled
-    if not on:
+    """활성화 설정 + 필수 설정값이 모두 있어야 쓸 수 있다.
+
+    get_config 는 값이 없으면 config_store.DEFAULTS 로 폴백한다.
+    provider 키는 모두 DEFAULTS 에 있으므로 여기서 기본값을 또 정하지 않는다.
+    """
+    if get_config(db, spec.config_key) != "true":
         return False
     return all(get_config(db, k) for k in spec.needs)
 
