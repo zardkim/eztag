@@ -30,6 +30,7 @@ from app.core.metadata import melon as ml_mod
 from app.core.metadata import bugs as bg_mod
 from app.core.metadata import discogs as dc_mod
 from app.core.metadata import musicbrainz as mbz_mod
+from app.core.metadata.normalize import normalize_result, normalize_results
 from app.core.filename_parser import parse_filename_by_pattern
 from app.core.metadata.matcher import find_best_match, normalize_search_query
 from app.core.tag_reader import read_tags as _read_tags
@@ -95,7 +96,7 @@ def search_metadata(
                 items = sp_mod.search_tracks(q, cid, secret, limit)
             else:
                 items = sp_mod.search_albums(q, cid, secret, limit)
-            results.extend(items)
+            results.extend(normalize_results(items))
         except Exception as e:
             logger.warning(f"Spotify search error: {e}")
 
@@ -103,40 +104,40 @@ def search_metadata(
     if (provider is None or provider == "apple_music") and get_config(db, "apple_music_enabled") == "true":
         storefront = get_config(db, "apple_music_storefront") or "kr"
         if type == "track":
-            results.extend(am_mod.search_tracks(q, storefront=storefront, limit=limit))
+            results.extend(normalize_results(am_mod.search_tracks(q, storefront=storefront, limit=limit)))
         else:
-            results.extend(am_mod.search_albums(q, storefront=storefront, limit=limit))
+            results.extend(normalize_results(am_mod.search_albums(q, storefront=storefront, limit=limit)))
 
     # Apple Music Classical
     if (provider is None or provider == "apple_music_classical") and get_config(db, "apple_music_classical_enabled") == "true":
         storefront = get_config(db, "apple_music_classical_storefront") or "us"
         if type == "track":
-            results.extend(amc_mod.search_tracks(q, storefront=storefront, limit=limit))
+            results.extend(normalize_results(amc_mod.search_tracks(q, storefront=storefront, limit=limit)))
         else:
-            results.extend(amc_mod.search_albums(q, storefront=storefront, limit=limit))
+            results.extend(normalize_results(amc_mod.search_albums(q, storefront=storefront, limit=limit)))
 
     # Melon
     if (provider is None or provider == "melon") and get_config(db, "melon_enabled") == "true":
         if type == "track":
-            results.extend(ml_mod.search_tracks(q))
+            results.extend(normalize_results(ml_mod.search_tracks(q)))
         else:
-            results.extend(ml_mod.search_albums(q))
+            results.extend(normalize_results(ml_mod.search_albums(q)))
 
     # Bugs (stub)
     if (provider is None or provider == "bugs") and get_config(db, "bugs_enabled") == "true":
         if type == "track":
-            results.extend(bg_mod.search_tracks(q))
+            results.extend(normalize_results(bg_mod.search_tracks(q)))
         else:
-            results.extend(bg_mod.search_albums(q))
+            results.extend(normalize_results(bg_mod.search_albums(q)))
 
     # Discogs — 외국 앨범/재발매/기념반 카탈로그가 촘촘하다
     if (provider is None or provider == "discogs") and get_config(db, "discogs_enabled") == "true":
         token = get_config(db, "discogs_token") or ""
         try:
             if type == "track":
-                results.extend(dc_mod.search_tracks(q, limit=limit, token=token))
+                results.extend(normalize_results(dc_mod.search_tracks(q, limit=limit, token=token)))
             else:
-                results.extend(dc_mod.search_albums(q, limit=limit, token=token))
+                results.extend(normalize_results(dc_mod.search_albums(q, limit=limit, token=token)))
         except Exception as e:
             logger.warning(f"Discogs search error: {e}")
 
@@ -144,9 +145,9 @@ def search_metadata(
     if (provider is None or provider == "musicbrainz") and get_config(db, "musicbrainz_enabled") == "true":
         try:
             if type == "track":
-                results.extend(mbz_mod.search_tracks(q, limit=limit))
+                results.extend(normalize_results(mbz_mod.search_tracks(q, limit=limit)))
             else:
-                results.extend(mbz_mod.search_albums(q, limit=limit))
+                results.extend(normalize_results(mbz_mod.search_albums(q, limit=limit)))
         except Exception as e:
             logger.warning(f"MusicBrainz search error: {e}")
 
@@ -200,8 +201,8 @@ def get_album_tracks(
         return {
             "provider":    "bugs",
             "provider_id": album_id,
-            "album":       result.get("album", {}),
-            "tracks":      result.get("tracks", []),
+            "album":       normalize_result(result.get("album", {})),
+            "tracks":      normalize_results(result.get("tracks", [])),
         }
 
     if provider == "discogs":
@@ -211,8 +212,8 @@ def get_album_tracks(
         return {
             "provider":    "discogs",
             "provider_id": album_id,
-            "album":       result.get("album", {}),
-            "tracks":      result.get("tracks", []),
+            "album":       normalize_result(result.get("album", {})),
+            "tracks":      normalize_results(result.get("tracks", [])),
         }
 
     if provider == "musicbrainz":
@@ -222,8 +223,8 @@ def get_album_tracks(
         return {
             "provider":    "musicbrainz",
             "provider_id": album_id,
-            "album":       result.get("album", {}),
-            "tracks":      result.get("tracks", []),
+            "album":       normalize_result(result.get("album", {})),
+            "tracks":      normalize_results(result.get("tracks", [])),
         }
 
     if provider == "melon":
@@ -233,8 +234,8 @@ def get_album_tracks(
         return {
             "provider":    "melon",
             "provider_id": album_id,
-            "album":       result.get("album", {}),
-            "tracks":      result.get("tracks", []),
+            "album":       normalize_result(result.get("album", {})),
+            "tracks":      normalize_results(result.get("tracks", [])),
         }
 
     if provider == "apple_music":
@@ -245,8 +246,8 @@ def get_album_tracks(
         return {
             "provider":    "apple_music",
             "provider_id": album_id,
-            "album":       result.get("album", {}),
-            "tracks":      result.get("tracks", []),
+            "album":       normalize_result(result.get("album", {})),
+            "tracks":      normalize_results(result.get("tracks", [])),
         }
 
     if provider == "apple_music_classical":
@@ -257,8 +258,8 @@ def get_album_tracks(
         return {
             "provider":    "apple_music_classical",
             "provider_id": album_id,
-            "album":       result.get("album", {}),
-            "tracks":      result.get("tracks", []),
+            "album":       normalize_result(result.get("album", {})),
+            "tracks":      normalize_results(result.get("tracks", [])),
         }
 
     # 기본: Spotify
@@ -501,39 +502,39 @@ def _search_tracks_by_providers(q: str, providers: list, db: Session) -> list:
     if "spotify" in providers and _spotify_enabled(db):
         cid, secret = _get_spotify_creds(db)
         try:
-            results.extend(sp_mod.search_tracks(q, cid, secret, limit=5))
+            results.extend(normalize_results(sp_mod.search_tracks(q, cid, secret, limit=5)))
         except Exception as e:
             logger.warning(f"Spotify search error for '{q}': {e}")
     if "apple_music" in providers and get_config(db, "apple_music_enabled") == "true":
         try:
             sf = get_config(db, "apple_music_storefront") or "kr"
-            results.extend(am_mod.search_tracks(q, storefront=sf, limit=5))
+            results.extend(normalize_results(am_mod.search_tracks(q, storefront=sf, limit=5)))
         except Exception as e:
             logger.warning(f"Apple Music search error for '{q}': {e}")
     if "apple_music_classical" in providers and get_config(db, "apple_music_classical_enabled") == "true":
         try:
             sf = get_config(db, "apple_music_classical_storefront") or "us"
-            results.extend(amc_mod.search_tracks(q, storefront=sf, limit=5))
+            results.extend(normalize_results(amc_mod.search_tracks(q, storefront=sf, limit=5)))
         except Exception as e:
             logger.warning(f"Apple Music Classical search error for '{q}': {e}")
     if "melon" in providers and get_config(db, "melon_enabled") == "true":
         try:
-            results.extend(ml_mod.search_tracks(q))
+            results.extend(normalize_results(ml_mod.search_tracks(q)))
         except Exception as e:
             logger.warning(f"Melon search error for '{q}': {e}")
     if "bugs" in providers and get_config(db, "bugs_enabled") == "true":
         try:
-            results.extend(bg_mod.search_tracks(q))
+            results.extend(normalize_results(bg_mod.search_tracks(q)))
         except Exception as e:
             logger.warning(f"Bugs search error for '{q}': {e}")
     if "discogs" in providers and get_config(db, "discogs_enabled") == "true":
         try:
-            results.extend(dc_mod.search_tracks(q, limit=5, token=get_config(db, "discogs_token") or ""))
+            results.extend(normalize_results(dc_mod.search_tracks(q, limit=5, token=get_config(db, "discogs_token") or "")))
         except Exception as e:
             logger.warning(f"Discogs search error for '{q}': {e}")
     if "musicbrainz" in providers and get_config(db, "musicbrainz_enabled") == "true":
         try:
-            results.extend(mbz_mod.search_tracks(q, limit=5))
+            results.extend(normalize_results(mbz_mod.search_tracks(q, limit=5)))
         except Exception as e:
             logger.warning(f"MusicBrainz search error for '{q}': {e}")
     return results
