@@ -51,6 +51,16 @@ def _fetch_image(url: str, timeout: int = 15):
 
 # ── 엔드포인트 ────────────────────────────────────────────────────────────
 
+@router.get("/providers")
+def list_providers(db: Session = Depends(get_db)):
+    """메타데이터 provider 목록과 각각의 사용 가능 여부.
+
+    프런트는 이 응답만 보고 소스 목록을 그린다. 활성 판정을 양쪽에서
+    따로 하면 어긋나고, 어긋나면 "골라도 조용히 결과가 비는" 상태가 된다.
+    """
+    return {"providers": registry.describe(db)}
+
+
 @router.get("/search")
 def search_metadata(
     q: str = Query(..., min_length=1),

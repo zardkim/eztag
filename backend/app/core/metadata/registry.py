@@ -156,3 +156,25 @@ def album_tracks(spec: ProviderSpec, db: Session, album_id: str) -> dict:
         "album":       normalize_result(result.get("album", {}) or {}),
         "tracks":      normalize_results(result.get("tracks", []) or []),
     }
+
+def describe(db: Session) -> list:
+    """프런트에 줄 provider 목록.
+
+    예전에는 프런트가 이 목록과 활성 판정을 각자 들고 있었다(3곳). 백엔드
+    규칙과 어긋나면 "목록에는 뜨는데 고르면 결과가 빈" 상태가 됐다.
+    판정은 여기 한 곳에서만 한다. 프런트는 로고·색만 갖는다.
+
+    needs_keys  이 provider 가 요구하는 설정 키 (없으면 쓸 수 없다)
+    has_keys    그 키가 실제로 채워져 있는가
+    """
+    out = []
+    for spec in PROVIDERS:
+        out.append({
+            "key":        spec.key,
+            "label":      spec.label,
+            "enabled":    is_enabled(spec, db),
+            "configured": get_config(db, spec.config_key) == "true",
+            "needs_keys": list(spec.needs),
+            "has_keys":   all(bool(get_config(db, k)) for k in spec.needs),
+        })
+    return out

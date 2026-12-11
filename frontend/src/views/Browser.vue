@@ -1205,6 +1205,7 @@ import MiniPlayer from '../components/MiniPlayer.vue'
 import WizardDialog from '../components/WizardDialog.vue'
 import FilenameAutoTagDialog from '../components/FilenameAutoTagDialog.vue'
 import AutoTagDialog from '../components/AutoTagDialog.vue'
+import { fetchProviders } from '../api/providers.js'
 import { useBrowserStore } from '../stores/browser.js'
 import { useToastStore } from '../stores/toast.js'
 import { useHistoryStore } from '../stores/history.js'
@@ -1340,41 +1341,11 @@ const autoTagRef = ref(null)
 const selectedAutoProviders = ref([])
 const availableProviders = ref([])
 
-const PROVIDER_META = {
-  spotify:               { label: 'Spotify',               logo: '/logo/spotify.jpg' },
-  bugs:                  { label: 'Bugs',                  logo: '/logo/bugs.jpg' },
-  melon:                 { label: 'Melon',                 logo: '/logo/melon.jpg' },
-  apple_music:           { label: 'Apple Music',           logo: '/logo/apple%20music.jpg' },
-  apple_music_classical: { label: 'Apple Music Classical', logo: '/logo/Apple%20Music%20Classical.jpg' },
-  discogs:               { label: 'Discogs',               logo: '/logo/discogs.svg' },
-  musicbrainz:           { label: 'MusicBrainz',           logo: '/logo/musicbrainz.svg' },
-}
-
 async function loadProviders() {
-  try {
-    const { data } = await configApi.get()
-    const c = data.config
-    const enabled = {
-      // 백엔드(_spotify_enabled)와 같은 규칙: 활성화 + Client ID/Secret 이 둘 다 있어야 한다.
-      // 플래그만 보면 키가 없어도 소스 목록에 떠서, 골라도 조용히 결과가 비었다.
-      spotify:               (c.spotify_enabled?.value ?? 'true') === 'true'
-                             && !!(c.spotify_client_id?.value) && !!(c.spotify_client_secret?.value),
-      bugs:                  (c.bugs_enabled?.value ?? 'true') === 'true',
-      melon:                 (c.melon_enabled?.value ?? 'true') === 'true',
-      apple_music:           c.apple_music_enabled?.value === 'true',
-      apple_music_classical: c.apple_music_classical_enabled?.value === 'true',
-      discogs: c.discogs_enabled?.value === 'true',
-      musicbrainz: c.musicbrainz_enabled?.value === 'true',
-    }
-    availableProviders.value = Object.entries(enabled)
-      .filter(([, v]) => v)
-      .map(([k]) => ({ key: k, ...PROVIDER_META[k] }))
-  } catch {
-    availableProviders.value = [
-      { key: 'spotify', ...PROVIDER_META.spotify },
-      { key: 'bugs',    ...PROVIDER_META.bugs },
-    ]
-  }
+  // 목록과 활성 판정은 백엔드가 준다 (GET /metadata/providers).
+  // 예전에는 여기서 설정값을 직접 해석했고, 폴백에 Spotify 가 들어 있어
+  // 키가 없어도 목록에 떴다 — 고르면 조용히 결과가 비었다.
+  availableProviders.value = await fetchProviders()
 }
 
 // ── 통합 자동태그 다이얼로그 ──────────────────────────
@@ -2095,7 +2066,7 @@ async function runWizard() {
       wizardStepStatus.value = t('wizard.statusRunning')
       const providerKeys = (step.providerKeys && step.providerKeys.length > 0)
         ? step.providerKeys
-        : [availableProviders.value[0]?.key ?? 'spotify']
+        : availableProviders.value.slice(0, 1).map(p => p.key)
       selectedAutoProviders.value = providerKeys
       wizardHidden.value = true
       showSpotifyDialog.value = true

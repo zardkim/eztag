@@ -344,8 +344,8 @@ import { ref, computed, nextTick, onMounted } from 'vue'
 import CoverImage from './CoverImage.vue'
 import { useI18n } from 'vue-i18n'
 import { metadataApi, browseApi, albumsApi } from '../api/index.js'
+import { fetchProviders, providerLabel as providerLabelShared, providerLogo as providerLogoShared, providerBadgeClass as providerBadgeClassShared } from '../api/providers.js'
 import { useBrowserStore } from '../stores/browser.js'
-import { configApi } from '../api/config.js'
 import { useToastStore } from '../stores/toast.js'
 
 const props = defineProps({
@@ -414,7 +414,7 @@ function updateQueryFromMode(sm) {
 }
 
 // ── 소스 설정 ──────────────────────────────────
-const providerConfig = ref({ spotify: false, bugs: false })
+const providerConfig = ref({})   // { key: true } — 쓸 수 있는 소스
 const selectedProviders = ref([])
 
 const activeProviders = computed(() =>
@@ -422,19 +422,8 @@ const activeProviders = computed(() =>
 )
 
 // ── 소스 버튼 목록 ────────────────────────────
-const PROVIDER_META = {
-  spotify:               { key: 'spotify',               label: 'Spotify',               logo: '/logo/spotify.jpg',                        activeBg: 'bg-green-50 dark:bg-green-900/30',      activeText: 'text-green-700 dark:text-green-300',      activeBorder: 'border-green-400 dark:border-green-600' },
-  bugs:                  { key: 'bugs',                  label: 'Bugs',                  logo: '/logo/bugs.jpg',                           activeBg: 'bg-orange-50 dark:bg-orange-900/30',    activeText: 'text-orange-700 dark:text-orange-300',    activeBorder: 'border-orange-400 dark:border-orange-600' },
-  apple_music:           { key: 'apple_music',           label: 'Apple Music',           logo: '/logo/apple%20music.jpg',                  activeBg: 'bg-red-50 dark:bg-red-900/30',          activeText: 'text-red-700 dark:text-red-300',          activeBorder: 'border-red-400 dark:border-red-600' },
-  apple_music_classical: { key: 'apple_music_classical', label: 'Apple Music Classical', logo: '/logo/Apple%20Music%20Classical.jpg',       activeBg: 'bg-pink-50 dark:bg-pink-900/30',        activeText: 'text-pink-700 dark:text-pink-300',        activeBorder: 'border-pink-400 dark:border-pink-600' },
-  discogs:               { key: 'discogs',               label: 'Discogs',               logo: '/logo/discogs.svg',                        activeBg: 'bg-neutral-100 dark:bg-neutral-800',    activeText: 'text-neutral-800 dark:text-neutral-200',  activeBorder: 'border-neutral-400 dark:border-neutral-500' },
-  musicbrainz:           { key: 'musicbrainz',           label: 'MusicBrainz',           logo: '/logo/musicbrainz.svg',                    activeBg: 'bg-fuchsia-50 dark:bg-fuchsia-900/30',  activeText: 'text-fuchsia-700 dark:text-fuchsia-300', activeBorder: 'border-fuchsia-400 dark:border-fuchsia-600' },
-  melon:                 { key: 'melon',                 label: 'Melon',                 logo: '/logo/melon.jpg',                          activeBg: 'bg-emerald-50 dark:bg-emerald-900/30',  activeText: 'text-emerald-700 dark:text-emerald-300',  activeBorder: 'border-emerald-400 dark:border-emerald-600' },
-}
 
-const availableProviders = computed(() =>
-  Object.values(PROVIDER_META).filter(p => providerConfig.value[p.key])
-)
+const availableProviders = ref([])   // fetchProviders() 가 채운다 (로고·색 포함)
 
 function toggleProvider(key) {
   const idx = selectedProviders.value.indexOf(key)
@@ -448,21 +437,13 @@ function toggleProvider(key) {
 
 // ── 소스 표시 헬퍼 ────────────────────────────
 function providerLabel(provider) {
-  return { spotify: 'Spotify', bugs: 'Bugs', melon: 'Melon', apple_music: 'Apple Music', apple_music_classical: 'AM Classical', discogs: 'Discogs', musicbrainz: 'MusicBrainz' }[provider] || provider || ''
+  return providerLabelShared(provider, { short: true })
 }
 function providerLogo(provider) {
-  return PROVIDER_META[provider]?.logo || null
+  return providerLogoShared(provider)
 }
 function providerBadgeClass(provider) {
-  return {
-    spotify:               'bg-green-100 dark:bg-green-900/40 text-green-600 dark:text-green-400',
-    bugs:                  'bg-orange-100 dark:bg-orange-900/40 text-orange-600 dark:text-orange-400',
-    melon:                 'bg-emerald-100 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400',
-    apple_music:           'bg-red-100 dark:bg-red-900/40 text-red-600 dark:text-red-400',
-    apple_music_classical: 'bg-pink-100 dark:bg-pink-900/40 text-pink-600 dark:text-pink-400',
-    discogs: 'bg-neutral-200 dark:bg-neutral-700 text-neutral-700 dark:text-neutral-200',
-    musicbrainz: 'bg-fuchsia-100 dark:bg-fuchsia-900/40 text-fuchsia-600 dark:text-fuchsia-400',
-  }[provider] || 'bg-gray-100 dark:bg-gray-800 text-gray-500'
+  return providerBadgeClassShared(provider)
 }
 const compareHeaderClass = computed(() => {
   return providerBadgeClass(selectedAlbum.value?.provider)
@@ -489,35 +470,16 @@ const targetLabel = computed(() => {
 
 // ── 초기화 ────────────────────────────────────
 onMounted(async () => {
-  // 활성화된 소스 목록 로드
-  try {
-    const { data } = await configApi.get()
-    const c = data.config
-    providerConfig.value = {
-      // 백엔드(_spotify_enabled)와 같은 규칙: 활성화 + Client ID/Secret 이 둘 다 있어야 한다.
-      // 플래그만 보면 키가 없어도 소스 목록에 떠서, 골라도 조용히 결과가 비었다.
-      spotify:               (c.spotify_enabled?.value ?? 'true') === 'true'
-                             && !!(c.spotify_client_id?.value) && !!(c.spotify_client_secret?.value),
-      bugs:                  (c.bugs_enabled?.value ?? 'true') === 'true',
-      apple_music:           c.apple_music_enabled?.value === 'true',
-      apple_music_classical: c.apple_music_classical_enabled?.value === 'true',
-      discogs: c.discogs_enabled?.value === 'true',
-      musicbrainz: c.musicbrainz_enabled?.value === 'true',
-      melon:                 (c.melon_enabled?.value ?? 'true') === 'true',
-    }
-    // 기본 선택: initialProviders prop 우선, 없으면 활성화된 소스 전체
-    const allEnabled = Object.entries(providerConfig.value)
-      .filter(([, v]) => v)
-      .map(([k]) => k)
-    selectedProviders.value = props.initialProviders
-      ? props.initialProviders.filter(p => providerConfig.value[p])
-      : allEnabled
-  } catch {
-    // 설정을 못 읽은 상태에서는 Spotify 를 켜지 않는다 — 키 유무를 알 수 없고,
-    // 키가 없으면 백엔드가 건너뛰어 "골라도 빈 결과" 가 된다.
-    providerConfig.value = { spotify: false, bugs: true, apple_music: false, apple_music_classical: false, melon: true, discogs: false, musicbrainz: false }
-    selectedProviders.value = props.initialProviders ?? ['bugs', 'melon']
-  }
+  // 활성화된 소스 목록 로드 — 판정은 백엔드가 한다 (GET /metadata/providers).
+  // 예전에는 여기서 설정값을 직접 해석해 백엔드 규칙과 어긋날 수 있었다.
+  // fetchProviders() 는 실패를 흡수해 빈 배열을 준다 — 목록을 추측하지 않는다.
+  const list = await fetchProviders()
+  availableProviders.value = list
+  providerConfig.value = Object.fromEntries(list.map(p => [p.key, true]))
+  // 기본 선택: initialProviders prop 우선, 없으면 쓸 수 있는 소스 전체
+  selectedProviders.value = props.initialProviders
+    ? props.initialProviders.filter(p => providerConfig.value[p])
+    : list.map(p => p.key)
 
   // 초기 검색 모드: 아티스트+앨범명 둘 다 있으면 artist_album, 아니면 album
   const f = firstFile.value
