@@ -206,14 +206,26 @@ def extract_cover(file_path: str) -> Optional[Tuple[bytes, str]]:
     return None
 
 
+def _decode_tag_value(val):
+    """태그 한 값을 문자열로.
+
+    M4A 의 자유형식 atom(`----:com.apple.iTunes:*`)은 mutagen 이 MP4FreeForm 으로
+    돌려주는데, 이건 bytes 의 서브클래스다. 그대로 str() 하면 "b'USRC...'" 라는
+    따옴표 붙은 문자열이 나와 UI 와 DB 에 그대로 들어간다. ISRC·LABEL 이 이 경로다.
+    """
+    if isinstance(val, (bytes, bytearray)):
+        return bytes(val).decode("utf-8", "replace").strip()
+    return str(val).strip()
+
+
 def _get_tag(tags, *keys, default=None):
     """Try multiple tag keys and return the first found value."""
     for key in keys:
         val = tags.get(key)
         if val:
             if isinstance(val, list):
-                return str(val[0]).strip() if val[0] else default
-            return str(val).strip() if val else default
+                return _decode_tag_value(val[0]) if val[0] else default
+            return _decode_tag_value(val) if val else default
     return default
 
 

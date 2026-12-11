@@ -224,3 +224,43 @@ Discogs 이미지 CDN(`i.discogs.com`)은 UA 없는 요청에 **403**을 준다.
 10. `frontend/public/logo/<name>.svg` — 없으면 깨진 이미지가 뜬다
 
 가장 최근에 추가된 `discogs` / `musicbrainz`를 grep하면 그 결과가 곧 체크리스트다.
+
+---
+
+## 가져오지만 파일에 기록하지 않는 항목 (2026-12-11 결정)
+
+provider 가 주는 값 중 태그로 기록되지 않는 것들이다. 정리계획 5단계에서
+하나씩 보고 아래와 같이 정했다.
+
+### 기록하기로 한 것
+
+| 항목 | 주는 provider | 쓰는 곳 |
+|---|---|---|
+| `isrc` | Spotify · MusicBrainz | MP3 `TSRC` · FLAC/OGG `ISRC` · M4A `----:com.apple.iTunes:ISRC` |
+
+표준 프레임이 있고, **리더는 예전부터 네 포맷 모두에서 읽고 있었다.** 쓰기만 없어서
+provider 가 준 값이 버려지고 있었다. 자동 태그에도 포함된다.
+
+> M4A 의 자유형식 atom 은 mutagen 이 `MP4FreeForm`(bytes 서브클래스)으로 돌려준다.
+> 리더가 이를 `str()` 하고 있어 `b'USRC...'` 가 그대로 나왔다 — 같이 고쳤다.
+> `label` 도 같은 경로를 탄다.
+
+### 참고용으로 두는 것 (기록하지 않음)
+
+| 항목 | 이유 |
+|---|---|
+| `provider_id` | 앨범 상세 조회용 식별자다. 태그가 아니다. |
+| `duration` | 파일 자체에서 읽는 값이다. provider 값을 덮어쓸 이유가 없다. |
+| `album_type` · `country` · `barcode` · `format` · `disc_count` | 발매 정보. 널리 쓰이는 표준 프레임이 없다. |
+| `explicit` | iTunes `rtng` 가 있으나 의미가 달라 오해를 부른다. |
+| `apple_url` · `melon_url` · `spotify_url` | 출처 링크. 태그 프레임이 아니다. |
+| `popularity` · `preview_url` | Spotify 전용 수치/링크. 시간이 지나면 틀린 값이 된다. |
+| `work_name` · `movement_name` | Apple Classical 전용. 지원 플레이어가 적다. |
+
+이 항목들은 **검색 결과 화면에서 곡을 고르는 데 쓰인다** — 버리지 않고 그대로 준다.
+다만 파일에는 쓰지 않는다.
+
+### 없어진 것
+
+`genres`(리스트)는 경계에서 `genre`(문자열)로 바꾼 뒤 키를 지운다. 같은 뜻의 키가
+둘이면 호출부가 어느 쪽을 보는지 갈린다.

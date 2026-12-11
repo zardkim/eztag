@@ -6,9 +6,9 @@ import logging
 from pathlib import Path
 from typing import Optional
 from mutagen import File as MutagenFile
-from mutagen.id3 import TIT2, TPE1, TPE2, TALB, TCON, TRCK, TPOS, TDRC, USLT, TPUB, COMM
+from mutagen.id3 import TIT2, TPE1, TPE2, TALB, TCON, TRCK, TPOS, TDRC, USLT, TPUB, COMM, TSRC
 from mutagen.flac import FLAC
-from mutagen.mp4 import MP4
+from mutagen.mp4 import MP4, MP4FreeForm, AtomDataType
 from mutagen.oggvorbis import OggVorbis
 
 logger = logging.getLogger(__name__)
@@ -202,6 +202,8 @@ def _write_mp3(audio, updates: dict):
     _set_if(updates, "genre",        lambda v: tags.setall("TCON", [TCON(encoding=3, text=v)]))
     _set_if(updates, "label",        lambda v: tags.setall("TPUB", [TPUB(encoding=3, text=v)]))
     _set_if(updates, "disc_no",      lambda v: tags.setall("TPOS", [TPOS(encoding=3, text=str(v))]))
+    # ISRC — 리더는 예전부터 읽고 있었는데 쓰지를 못했다. provider 가 주는 값도 버려졌다.
+    _set_if(updates, "isrc",         lambda v: tags.setall("TSRC", [TSRC(encoding=3, text=v)]))
 
     # release_date 우선, 없으면 year
     date_val = updates.get("release_date") or (str(updates["year"]) if updates.get("year") else None)
@@ -237,6 +239,7 @@ def _write_flac(audio, updates: dict):
         "lyrics":       "lyrics",
         "label":        "organization",
         "comment":      "comment",
+        "isrc":         "isrc",
     }
     for src, dst in mapping.items():
         val = updates.get(src)
@@ -275,6 +278,13 @@ def _write_m4a(audio, updates: dict):
         if val is not None:
             audio.tags[dst] = [val]
 
+    # ISRC 는 표준 atom 이 없어 iTunes 자유형식으로 쓴다 (리더가 읽는 키와 같다).
+    # 자유형식은 문자열이 아니라 바이트를 요구한다.
+    if updates.get("isrc") is not None:
+        audio.tags["----:com.apple.iTunes:ISRC"] = [
+            MP4FreeForm(str(updates["isrc"]).encode("utf-8"), dataformat=AtomDataType.UTF8)
+        ]
+
     # release_date 우선, 없으면 year
     date_val = updates.get("release_date") or (str(updates["year"]) if updates.get("year") else None)
     if date_val:
@@ -298,6 +308,7 @@ def _write_ogg(audio, updates: dict):
         "lyrics":       "lyrics",
         "label":        "organization",
         "comment":      "comment",
+        "isrc":         "isrc",
     }
     for src, dst in mapping.items():
         val = updates.get(src)
@@ -331,6 +342,7 @@ def _clear_mp3(audio, fields: set):
         "genre":        "TCON",
         "label":        "TPUB",
         "disc_no":      "TPOS",
+        "isrc":         "TSRC",
         "year":         "TDRC",
         "release_date": "TDRC",
         "track_no":     "TRCK",
@@ -358,6 +370,7 @@ def _clear_flac(audio, fields: set):
         "genre":        "genre",
         "lyrics":       "lyrics",
         "label":        "organization",
+        "isrc":         "isrc",
         "year":         "date",
         "release_date": "date",
         "track_no":     "tracknumber",
@@ -386,6 +399,7 @@ def _clear_m4a(audio, fields: set):
         "genre":        "\xa9gen",
         "lyrics":       "\xa9lyr",
         "label":        "\xa9pub",
+        "isrc":         "----:com.apple.iTunes:ISRC",
         "year":         "\xa9day",
         "release_date": "\xa9day",
         "track_no":     "trkn",
@@ -412,6 +426,7 @@ def _clear_ogg(audio, fields: set):
         "genre":        "genre",
         "lyrics":       "lyrics",
         "label":        "organization",
+        "isrc":         "isrc",
         "year":         "date",
         "release_date": "date",
         "track_no":     "tracknumber",

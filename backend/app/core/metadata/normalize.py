@@ -37,9 +37,10 @@ def normalize_result(item: dict) -> dict:
         r["provider_id"] = str(r["provider_id"])
 
     # genres(list) → genre(str). 이미 genre 가 있으면 그대로 둔다.
-    if not r.get("genre"):
-        g = r.get("genres")
-        if isinstance(g, (list, tuple)) and g:
+    # 변환 후 genres 는 지운다 — 같은 뜻의 키가 둘이면 호출부가 어느 쪽을 볼지 갈린다.
+    if "genres" in r:
+        g = r.pop("genres")
+        if not r.get("genre") and isinstance(g, (list, tuple)) and g:
             r["genre"] = ", ".join(str(x) for x in g if x)
 
     # 빈 값 표기 통일

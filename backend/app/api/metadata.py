@@ -136,6 +136,7 @@ class ApplyMetaBody(BaseModel):
     release_date: Optional[str] = None
     genre: Optional[str] = None
     label: Optional[str] = None
+    isrc: Optional[str] = None
     cover_url: Optional[str] = None  # 커버 URL → 파일 임베드 + 앨범 covers 폴더 저장
     spotify_id: Optional[str] = None
 
@@ -212,6 +213,7 @@ class ApplyByPathBody(BaseModel):
     release_date: Optional[str] = None
     genre: Optional[str] = None
     label: Optional[str] = None
+    isrc: Optional[str] = None
     cover_url: Optional[str] = None
 
 
@@ -376,6 +378,9 @@ _AUTO_TAG_WRITE_FIELDS = {
     "title", "artist", "album_artist", "album_title",
     "track_no", "disc_no", "total_tracks", "year", "release_date",
     "genre", "label",
+    # ISRC 는 표준 프레임이 있고(MP3 TSRC · Vorbis ISRC · iTunes 자유형식)
+    # 리더가 예전부터 읽고 있었다. Spotify·MusicBrainz 가 주는 값을 버리지 않는다.
+    "isrc",
 }
 
 
