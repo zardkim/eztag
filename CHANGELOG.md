@@ -1,5 +1,61 @@
 # Changelog
 
+## [0.20.0] - 2026-12-11
+
+메타데이터 계층을 한 번에 정리했다. 계획서는 `docs/메타데이터-정리-계획.md`.
+provider(Spotify·Apple Music·Apple Music Classical·Melon·Bugs·Discogs·
+MusicBrainz) 처리가 네 곳에 흩어져 있어, 하나를 고치면 나머지 세 곳이
+어긋났다. 정리하는 과정에서 실제 버그 5개가 나왔다.
+
+### 수정
+- 🔴 **사이트 하나가 막히면 검색 전체가 500으로 죽던 문제** — HTML 을
+  파싱하는 provider 4곳(Apple Music ×2, Melon, Bugs)에 `try/except` 가
+  없었다. 멜론이 응답을 바꾸면 Discogs·MusicBrainz 결과까지 같이 사라졌다.
+  이제 실패한 provider 만 빠지고 나머지 결과는 그대로 나온다
+  (실측: 멜론을 강제로 실패시켜 20건 → 12건, 500 없음)
+- 🔴 **M4A 의 ISRC·레이블이 `b'USRC17607839'` 로 들어가던 문제** — mutagen 이
+  자유형식 atom 을 `MP4FreeForm`(bytes 의 서브클래스)으로 돌려주는데
+  리더가 그대로 `str()` 해서, 따옴표와 `b` 가 붙은 문자열이 UI 와 DB 에
+  저장됐다
+- **Spotify 결과의 출처 뱃지가 비어 있던 문제** — Spotify 만 `source`,
+  나머지는 `provider` 로 키 이름이 달랐다
+- **`/album-tracks` 응답 모양이 Spotify 만 달랐던 문제** — 다른 provider 는
+  `{album, tracks}`, Spotify 는 트랙 배열만 돌려줬다
+- **`/track/{id}` 가 provider 와 무관하게 Spotify 만 조회하던 문제**
+- **Spotify 를 키가 없으면 소스 목록에서 뺀다** — 계정 문제로 테스트할 수
+  없는 상태라 목록에서 제외했다. **키 유무로 판단하므로, 이미 키를 넣어 둔
+  설치에서는 그대로 보인다** — 숨기려면 설정에서 `Spotify 사용` 을 끈다
+
+### 추가
+- **ISRC 를 파일에 기록한다** — 리더는 네 포맷 모두에서 ISRC 를 이미 읽고
+  있었는데 라이터에만 없어서, provider 가 준 값이 조용히 버려졌다.
+  MP3 `TSRC` / FLAC·OGG `ISRC` / M4A `----:com.apple.iTunes:ISRC`
+  (네 포맷 쓰기→되읽기→삭제 왕복 확인)
+- **`GET /api/metadata/providers`** — 쓸 수 있는 provider 목록과 설정 상태를
+  백엔드가 알려준다
+
+### 변경 (내부)
+- **provider 레지스트리** — `ProviderSpec` 선언 표 하나로 `if/elif` 분기를
+  대체했다. `api/metadata.py` 897 → 703줄, `provider ==` 분기 13 → 0개.
+  새 provider 를 넣을 때 고칠 곳이 백엔드 4곳 → 1곳
+- **응답 계약 통일** — provider 별로 다른 응답 모양을 경계 한 곳
+  (`metadata/normalize.py`)에서 맞춘다. `genres`(리스트)는 `genre` 로 바꾼 뒤
+  키를 지운다 — 같은 뜻의 키가 둘이면 호출부가 어느 쪽을 볼지 갈린다
+- **공용 유틸 추출** — 연도 파싱·초 변환·호출 간격 제한·세션 워밍업을
+  `metadata/_common.py` 로 모았다. 커버 URL 규칙·아티스트 정리·HTML 셀렉터는
+  provider 마다 달라서 일부러 두고 왔다
+- **프런트의 provider 목록이 백엔드에서 온다** — 화면 3곳이 각자 들고 있던
+  목록과 "사용 가능" 판단 규칙을 지웠다. 등록 지점 3곳 → 1곳
+  (`api/providers.js` 는 로고·색 같은 표시 정보만 갖는다)
+- 기록하지 않기로 한 참고용 필드 15개의 근거를 `docs/metadata-providers.md`
+  에 적었다 (표준 프레임이 없거나, 시간이 지나면 틀린 값이 되거나,
+  파일에서 직접 읽는 값들 — 검색 결과에서 곡을 고르는 데는 쓰므로 응답에선
+  빼지 않았다)
+
+> 2단계(레지스트리)는 동작이 바뀌지 않아야 하는 변경이라, 이전 커밋을
+> worktree 로 띄워 같은 DB·같은 질의로 **9/9 동등**을 확인했다.
+> 백엔드·프런트 양쪽 변경이므로 두 이미지를 함께 받아야 한다.
+
 ## [0.19.0] - 2026-12-08
 
 ### 추가
