@@ -867,7 +867,10 @@ async function save() {
 
     // 1단계: 텍스트 태그 먼저 저장 (커버보다 먼저 — 커버가 마지막 기록이 되어야 함)
     if (Object.keys(updates).length || clear_fields.length) {
-      await browseApi.batchWriteTags({ paths, ...updates, clear_fields })
+      const res = await browseApi.batchWriteTags({ paths, ...updates, clear_fields })
+      // 저장하지 못한 파일을 알린다. 예전에는 조용히 빠진 채 "저장 완료"로만 보였다.
+      const failedCount = res?.data?.failed ?? 0
+      if (failedCount > 0) toastStore.error(t('batchPanel.writeFailed', { n: failedCount }))
       // 프론트엔드 파일 캐시 무효화 — 폴더 재진입 시 최신 태그 반영
       const folderPath = browserStore.selectedFolder?.path
       if (folderPath) browserStore.invalidateFilesCache(folderPath)

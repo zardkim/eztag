@@ -600,8 +600,11 @@ def auto_tag_by_filename(
                         for src, dst in field_map.items():
                             if parsed.get(src):
                                 parse_updates[dst] = parsed[src]
-                        if parse_updates:
-                            write_tags(path_str, parse_updates)
+                        # 파일 쓰기가 실패하면 DB 도 갱신하지 않는다.
+                        # 예전에는 반환값을 버려서 파일과 DB 가 어긋났다.
+                        if parse_updates and not write_tags(path_str, parse_updates):
+                            logger.error("파일명 파싱 태그 쓰기 실패: %s", path_str)
+                            parse_updates = {}
                         if track:
                             for k, v in parse_updates.items():
                                 if hasattr(track, k):
@@ -701,8 +704,13 @@ def revert_auto_tag(
         try:
             # None 값 제외 후 복원
             restore = {k: v for k, v in original.items() if v is not None}
-            if restore:
-                write_tags(path_str, restore)
+            if restore and not write_tags(path_str, restore):
+                # write_tags 는 실패해도 예외가 아니라 False 를 돌려준다.
+                # 반환값을 보지 않아서, 파일은 그대로인데 DB 만 되돌아가고
+                # "되돌리기 완료" 로 세어졌다.
+                logger.error("revert_auto_tag: 파일 복원 실패 %s", path_str)
+                failed += 1
+                continue
             # DB 복원
             track = db.query(Track).filter(Track.file_path == path_str).first()
             if track:

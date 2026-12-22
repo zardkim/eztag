@@ -673,6 +673,7 @@ export default {
     historyLabel: '태그 편집: {filename}',
   },
   batchPanel: {
+    writeFailed: '{n}개 파일은 저장하지 못했습니다 (지원하지 않는 형식이거나 파일이 손상됨)',
     title: '태그 편집',
     filesCount: '{n}개 파일',
     save: '저장',

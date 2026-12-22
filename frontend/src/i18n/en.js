@@ -673,6 +673,7 @@ export default {
     historyLabel: 'Tag Edit: {filename}',
   },
   batchPanel: {
+    writeFailed: 'Could not save {n} file(s) (unsupported format or damaged file)',
     title: 'Tag Editor',
     filesCount: '{n} files',
     save: 'Save',

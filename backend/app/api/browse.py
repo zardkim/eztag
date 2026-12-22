@@ -28,7 +28,8 @@ from app.core.cue_parser import parse_cue_file, CUE_SEP
 
 router = APIRouter(prefix="/api/browse", tags=["browse"])
 
-from app.core.audio_formats import AUDIO_EXTS, NON_AUDIO_IGNORED, LARGE_FOLDER_THRESHOLD  # 단일 출처
+from app.core.audio_formats import (AUDIO_EXTS, NON_AUDIO_IGNORED,
+                                   LARGE_FOLDER_THRESHOLD, is_taggable)  # 단일 출처
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".tiff", ".tif"}
 
 # 반주/경음악 감지 패턴 (LRC 검색 및 YouTube MV 검색 건너뜀)
@@ -777,7 +778,10 @@ def batch_write_tags_endpoint(
                        username=getattr(current_user, "username", None),
                        detail=f"total={len(req.paths)}, written={len(written)}")
 
-    return {"ok": True, "count": len(written)}
+    # 실패 개수를 함께 돌려준다. 예전에는 count 만 줘서, 지원하지 않는 포맷이
+    # 섞여 있으면 조용히 빠진 채 "저장 완료" 로만 보였다.
+    return {"ok": True, "count": len(written),
+            "failed": len(valid_paths) - len(written)}
 
 
 # ── 파일명 변경 ────────────────────────────────────────────
@@ -1341,7 +1345,6 @@ def fetch_lyrics_endpoint(
         primary = get_config(db, "lrc_primary_source") or "bugs"
         fallback = get_config(db, "lrc_fallback_source") or "none"
 
-    SUPPORTED = {".mp3", ".flac", ".m4a", ".aac", ".ogg"}
     results = []
 
     # files 우선; 없으면 paths로 폴백 (태그 없는 하위 호환)
@@ -1356,7 +1359,7 @@ def fetch_lyrics_endpoint(
             if not p.is_file():
                 results.append({"path": path_str, "status": "error", "message": "파일이 아닙니다"})
                 continue
-            if p.suffix.lower() not in SUPPORTED:
+            if not is_taggable(p):
                 results.append({"path": path_str, "status": "error", "message": "지원하지 않는 형식입니다"})
                 continue
 
@@ -1369,7 +1372,7 @@ def fetch_lyrics_endpoint(
                 tags = read_tags(str(p))
                 artist = (tags.get("artist") or tags.get("album_artist") or "").strip()
                 title = (tags.get("title") or p.stem).strip()
-                album = (tags.get("album") or "").strip()
+                album = (tags.get("album_title") or "").strip()
 
             if not title:
                 results.append({"path": path_str, "status": "error", "message": "제목 태그가 없습니다"})
@@ -1522,7 +1525,7 @@ def library_fetch_lyrics(
             tags = read_tags(str(p))
             artist = (tags.get("artist") or tags.get("album_artist") or "").strip()
             title = (tags.get("title") or p.stem).strip()
-            album = (tags.get("album") or "").strip()
+            album = (tags.get("album_title") or "").strip()
             if not artist or not title:
                 results.append({"path": path_str, "status": "error", "message": "아티스트 또는 제목 태그가 없습니다"})
                 continue
@@ -1584,7 +1587,7 @@ def _get_file_fields(path: Path, db: Session) -> dict:
         "title": tags.get("title"),
         "artist": tags.get("artist"),
         "album_artist": tags.get("album_artist"),
-        "album_title": tags.get("album"),
+        "album_title": tags.get("album_title"),
         "track_no": tags.get("track_no"),
         "total_tracks": tags.get("total_tracks"),
         "disc_no": tags.get("disc_no"),

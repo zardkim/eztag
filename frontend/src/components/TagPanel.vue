@@ -229,6 +229,10 @@ const numberFields = [
 ]
 
 const form = reactive({})
+// 폼을 연 시점의 값. 저장할 때 "사용자가 실제로 고친 필드"만 보내기 위한 기준.
+// 전부 보내면, 파일에 아티스트가 여럿인데 DB 에는 옛 리더가 넣은 첫 값만 있을 때
+// 연도만 고쳐도 아티스트가 하나로 납작해진다.
+let initialForm = {}
 
 function initForm() {
   Object.assign(form, {
@@ -242,6 +246,7 @@ function initForm() {
     year: props.file.year || null,
     lyrics: props.file.lyrics || '',
   })
+  initialForm = { ...form }
   isTitleTrack.value = !!props.file.is_title_track
   youtubeUrl.value = props.file.youtube_url || ''
   ytSearchResults.value = []
@@ -363,9 +368,13 @@ async function save() {
     const tagFields = Object.keys(form)
     const before = Object.fromEntries(tagFields.map(k => [k, props.file[k] ?? null]))
 
+    // 바뀐 필드만 보낸다. 값이 그대로면 파일을 건드리지 않는다 —
+    // 다중값(아티스트 여럿 등) 구조를 지키려면 이게 필요하다.
     const payload = { path: props.file.path }
     for (const [k, v] of Object.entries(form)) {
-      if (v !== '' && v !== null && v !== undefined) payload[k] = v
+      if (v === '' || v === null || v === undefined) continue
+      if (v === initialForm[k]) continue
+      payload[k] = v
     }
     const hadPendingCover = !!pendingCoverUrl.value
     if (pendingCoverUrl.value) {

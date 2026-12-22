@@ -27,12 +27,30 @@ from app.api.auth import get_current_user
 from app.models.workspace import WorkspaceSession, WorkspaceItem, WorkspaceHistoryOp
 from app.core.tag_reader import read_tags
 from app.core.tag_writer import write_tags
+
 from app.core.config_store import get_workspace_path, get_library_path, get_excluded_folders
 from app.core.path_guard import safe_path, is_within, first_root_containing
 
 _log = logging.getLogger(__name__)
 
-AUDIO_EXTS = {".mp3", ".flac", ".m4a", ".aac", ".ogg", ".wav", ".wma"}
+def _write_fail_reason(file_path: str) -> str:
+    """태그 쓰기가 False 를 돌려준 이유를 사람이 읽을 수 있게.
+
+    "쓰기 실패" 한 줄로는 파일이 잠긴 건지 애초에 지원하지 않는 포맷인지
+    구분되지 않아, 원인을 찾는 데 오래 걸렸다.
+    """
+    from pathlib import Path as _P
+    from app.core.audio_formats import TAGGABLE_EXTS
+    ext = _P(file_path).suffix.lower().lstrip(".")
+    if ext not in TAGGABLE_EXTS:
+        return f"태그 쓰기 실패: .{ext} 는 태그 저장을 지원하지 않는 형식입니다"
+    return "태그 쓰기 실패: 파일을 열 수 없거나 태그 구조가 손상됐습니다"
+
+# 확장자 목록은 app.core.audio_formats 가 단일 출처다 (v0.18.2).
+# 여기에 7개짜리 사본이 따로 있어서, 작업폴더로 가져올 때만 .opus·.aiff·.m4b
+# 같은 포맷이 "지원하지 않는 형식" 으로 빠졌다 — 라이브러리 목록에는 뜨는데
+# 작업폴더에는 안 들어가는 증상의 원인.
+from app.core.audio_formats import AUDIO_EXTS
 
 router = APIRouter(prefix="/api/workspace", tags=["workspace"])
 
@@ -519,8 +537,12 @@ def _apply_item(item: WorkspaceItem, db: Session) -> dict:
     # 1. 태그 쓰기
     if item.pending_tags:
         try:
-            write_tags(item.file_path, item.pending_tags)
-            applied_ops.append("tag_write")
+            # write_tags 는 실패해도 예외를 던지지 않고 False 를 돌려준다.
+            # 반환값을 보지 않아서, 저장되지 않은 파일도 "적용 완료" 로 보고됐다.
+            if write_tags(item.file_path, item.pending_tags):
+                applied_ops.append("tag_write")
+            else:
+                errors.append(_write_fail_reason(item.file_path))
         except Exception as e:
             errors.append(f"태그 쓰기 실패: {e}")
 
@@ -581,8 +603,10 @@ def _write_file_ops(item_id: int, file_path: str, pending_tags: dict | None, pen
 
     if pending_tags:
         try:
-            write_tags(file_path, pending_tags)
-            applied_ops.append("tag_write")
+            if write_tags(file_path, pending_tags):
+                applied_ops.append("tag_write")
+            else:
+                errors.append(_write_fail_reason(file_path))
         except Exception as e:
             errors.append(f"태그 쓰기 실패: {e}")
 

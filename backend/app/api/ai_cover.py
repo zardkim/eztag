@@ -11,6 +11,7 @@ from app.database import get_db
 from app.core.auth import get_current_user
 from app.core.config_store import get_config
 from app.core.tag_writer import write_cover
+from app.core.audio_formats import is_taggable
 from app.core.ai_cover_generator import AICoverGenerator, MOOD_PRESETS
 
 logger = logging.getLogger(__name__)
@@ -161,8 +162,9 @@ def apply_cover_folder(
     image_bytes = preview.read_bytes()
     folder = Path(req.folder_path)
 
-    supported = {".mp3", ".flac", ".m4a", ".ogg", ".aac"}
-    audio_files = [f for f in folder.iterdir() if f.suffix.lower() in supported]
+    # write_cover 가 ID3·FLAC·Vorbis·MP4 컨테이너를 모두 다루므로
+    # 여기서 5개로 좁혀 둘 이유가 없다 (.opus·.aiff·.m4b 가 빠졌었다).
+    audio_files = [f for f in folder.iterdir() if is_taggable(f)]
     if not audio_files:
         raise HTTPException(status_code=400, detail="no_audio_files")
 

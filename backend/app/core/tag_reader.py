@@ -12,6 +12,8 @@ from mutagen.mp4 import MP4
 from mutagen.oggvorbis import OggVorbis
 from mutagen.id3 import ID3NoHeaderError
 
+from app.core.audio_formats import ID3_EXTS, FLAC_EXTS, VORBIS_EXTS, MP4_EXTS
+
 
 def extract_cover_at(file_path: str, index: int = 0) -> Optional[Tuple[bytes, str]]:
     """파일에서 index번째 커버아트를 추출."""
@@ -21,7 +23,7 @@ def extract_cover_at(file_path: str, index: int = 0) -> Optional[Tuple[bytes, st
         if audio is None:
             return None
 
-        if ext in ("mp3", "aiff", "aif", "aifc", "wav", "wave"):
+        if ext in ID3_EXTS:
             tags = audio.tags
             if not tags:
                 return None
@@ -30,12 +32,12 @@ def extract_cover_at(file_path: str, index: int = 0) -> Optional[Tuple[bytes, st
                 apic = tags[apic_keys[index]]
                 return (apic.data, apic.mime or "image/jpeg")
 
-        elif ext == "flac":
+        elif ext in FLAC_EXTS:
             if index < len(audio.pictures):
                 pic = audio.pictures[index]
                 return (pic.data, pic.mime or "image/jpeg")
 
-        elif ext in ("m4a", "aac", "mp4", "m4b", "alac"):
+        elif ext in MP4_EXTS:
             tags = audio.tags
             if tags and "covr" in tags and index < len(tags["covr"]):
                 from mutagen.mp4 import MP4Cover
@@ -43,7 +45,7 @@ def extract_cover_at(file_path: str, index: int = 0) -> Optional[Tuple[bytes, st
                 mime = "image/png" if tags["covr"][index].imageformat == MP4Cover.FORMAT_PNG else "image/jpeg"
                 return (data, mime)
 
-        elif ext in ("ogg", "oga", "opus", "spx"):
+        elif ext in VORBIS_EXTS:
             import base64, struct
             pic_tags = audio.get("metadata_block_picture")
             if pic_tags and index < len(pic_tags):
@@ -89,7 +91,7 @@ def list_covers(file_path: str) -> list:
         if audio is None:
             return covers
 
-        if ext in ("mp3", "aiff", "aif", "aifc", "wav", "wave"):
+        if ext in ID3_EXTS:
             tags = audio.tags
             if tags:
                 for i, key in enumerate(sorted(k for k in tags.keys() if k.startswith("APIC"))):
@@ -101,7 +103,7 @@ def list_covers(file_path: str) -> list:
                         "mime": apic.mime or "image/jpeg",
                         **_get_image_info(apic.data),
                     })
-        elif ext == "flac":
+        elif ext in FLAC_EXTS:
             for i, pic in enumerate(audio.pictures):
                 covers.append({
                     "index": i,
@@ -110,19 +112,25 @@ def list_covers(file_path: str) -> list:
                     "mime": pic.mime or "image/jpeg",
                     **_get_image_info(pic.data),
                 })
-        elif ext in ("m4a", "aac", "mp4", "m4b", "alac"):
+        elif ext in MP4_EXTS:
             tags = audio.tags
             if tags and "covr" in tags:
+                from mutagen.mp4 import MP4Cover
                 for i, covr_item in enumerate(tags["covr"]):
                     data = bytes(covr_item)
+                    # 예전에는 무조건 "image/jpeg" 라고 했다. PNG 커버도 jpeg 로
+                    # 보고돼서, 같은 파일을 extract_cover 로 꺼내면 image/png 가
+                    # 나오는 모순이 있었다.
                     covers.append({
                         "index": i,
                         "type_id": 3,
                         "type_name": "앞면 커버",
-                        "mime": "image/jpeg",
+                        "mime": ("image/png"
+                                 if getattr(covr_item, "imageformat", None) == MP4Cover.FORMAT_PNG
+                                 else "image/jpeg"),
                         **_get_image_info(data),
                     })
-        elif ext in ("ogg", "oga", "opus", "spx"):
+        elif ext in VORBIS_EXTS:
             import base64, struct
             pic_tags = audio.get("metadata_block_picture")
             if pic_tags:
@@ -159,7 +167,7 @@ def extract_cover(file_path: str) -> Optional[Tuple[bytes, str]]:
         if audio is None:
             return None
 
-        if ext in ("mp3", "aiff", "aif", "aifc", "wav", "wave"):
+        if ext in ID3_EXTS:
             tags = audio.tags
             if not tags:
                 return None
@@ -168,12 +176,12 @@ def extract_cover(file_path: str) -> Optional[Tuple[bytes, str]]:
                     apic = tags[key]
                     return (apic.data, apic.mime or "image/jpeg")
 
-        elif ext == "flac":
+        elif ext in FLAC_EXTS:
             if audio.pictures:
                 pic = audio.pictures[0]
                 return (pic.data, pic.mime or "image/jpeg")
 
-        elif ext in ("m4a", "aac", "mp4", "m4b", "alac"):
+        elif ext in MP4_EXTS:
             tags = audio.tags
             if tags and "covr" in tags:
                 covr = tags["covr"]
@@ -184,7 +192,7 @@ def extract_cover(file_path: str) -> Optional[Tuple[bytes, str]]:
                     mime = "image/png" if covr[0].imageformat == MP4Cover.FORMAT_PNG else "image/jpeg"
                     return (data, mime)
 
-        elif ext in ("ogg", "oga", "opus", "spx"):
+        elif ext in VORBIS_EXTS:
             # OGG: METADATA_BLOCK_PICTURE (base64)
             import base64
             import struct
@@ -218,12 +226,47 @@ def _decode_tag_value(val):
     return str(val).strip()
 
 
-def _get_tag(tags, *keys, default=None):
-    """Try multiple tag keys and return the first found value."""
+# 한 필드에 값이 여럿일 때 잇는 구분자.
+# provider 계약(docs/metadata-providers.md §2)이 "복수는 ', ' 로 연결" 이므로 맞춘다.
+_MULTI_SEP = ", "
+
+# 값이 여러 개일 수 있고, 이어붙이는 것이 자연스러운 필드.
+# 숫자·날짜·ISRC 는 여럿이면 파일이 잘못된 것이므로 첫 값만 쓴다.
+# 가사·코멘트는 긴 본문이라 이어붙이면 안 된다.
+_MULTI_FIELDS = ("title", "artist", "album_artist", "album_title", "genre", "label")
+
+
+def _join_values(vals) -> Optional[str]:
+    """여러 값을 _MULTI_SEP 으로 잇는다. 빈 값은 건너뛴다.
+
+    중복은 지우지 않는다 — 같은 아티스트가 두 번 적힌 파일도 있지만,
+    그걸 지울지는 태그를 쓴 사람의 뜻을 추측하는 일이라 여기서 하지 않는다.
+    """
+    out = []
+    for v in vals:
+        if v is None:
+            continue
+        t = _decode_tag_value(v)
+        if t:
+            out.append(t)
+    return _MULTI_SEP.join(out) if out else None
+
+
+def _get_tag(tags, *keys, default=None, multi=False):
+    """Try multiple tag keys and return the first found value.
+
+    multi=True 면 값이 여럿일 때 전부 이어붙인다. 예전에는 val[0] 만 돌려줘서
+    artist=['IU','G-DRAGON','수지'] 가 'IU' 로 잘렸다.
+    """
     for key in keys:
         val = tags.get(key)
         if val:
             if isinstance(val, list):
+                if multi:
+                    joined = _join_values(val)
+                    if joined:
+                        return joined
+                    continue
                 return _decode_tag_value(val[0]) if val[0] else default
             return _decode_tag_value(val) if val else default
     return default
@@ -290,13 +333,13 @@ def read_tags(file_path: str) -> dict:
             else:
                 result["bitrate"] = raw_bitrate
 
-        if ext in ("mp3", "aiff", "aif", "aifc", "wav", "wave"):
+        if ext in ID3_EXTS:
             _read_mp3(audio, result)
-        elif ext == "flac":
+        elif ext in FLAC_EXTS:
             _read_flac(audio, result)
-        elif ext in ("m4a", "aac", "mp4", "m4b", "alac"):
+        elif ext in MP4_EXTS:
             _read_m4a(audio, result)
-        elif ext in ("ogg", "oga", "opus", "spx"):
+        elif ext in VORBIS_EXTS:
             _read_ogg(audio, result)
 
     except Exception:
@@ -310,21 +353,36 @@ def _read_mp3(audio, result: dict):
     if not tags:
         return
 
-    def first(tag):
-        v = tags.get(tag)
-        if v is None:
-            return None
-        # ID3 frame 객체는 .text 리스트를 가짐
-        if hasattr(v, "text"):
-            return str(v.text[0]).strip() if v.text else None
-        # fallback: 직접 str 변환
-        return str(v).strip() or None
+    def first(tag, multi=False):
+        """ID3 프레임 값을 읽는다.
 
-    result["title"] = first("TIT2")
-    result["artist"] = first("TPE1")
-    result["album_artist"] = first("TPE2")
-    result["album_title"] = first("TALB")
-    result["genre"] = first("TCON")
+        같은 종류의 프레임이 둘 이상 있을 수 있어(TPE1 두 개 등) getall 로 전부
+        모은다. tags.get 은 그중 하나만 돌려준다.
+        """
+        frames = tags.getall(tag) if hasattr(tags, "getall") else []
+        if not frames:
+            v = tags.get(tag)
+            if v is None:
+                return None
+            frames = [v]
+        vals = []
+        for fr in frames:
+            t = getattr(fr, "text", None)
+            if t:
+                vals.extend(t)
+            elif fr is not None:
+                vals.append(fr)
+        if not vals:
+            return None
+        if multi:
+            return _join_values(vals)
+        return _decode_tag_value(vals[0]) or None
+
+    result["title"] = first("TIT2", multi=True)
+    result["artist"] = first("TPE1", multi=True)
+    result["album_artist"] = first("TPE2", multi=True)
+    result["album_title"] = first("TALB", multi=True)
+    result["genre"] = first("TCON", multi=True)
 
     # Track number / total tracks (TRCK: "3" or "3/10")
     trck = first("TRCK")
@@ -347,7 +405,7 @@ def _read_mp3(audio, result: dict):
             result["release_date"] = s[:10]
 
     # Label (publisher)
-    result["label"] = first("TPUB")
+    result["label"] = first("TPUB", multi=True)
 
     # ISRC
     result["isrc"] = first("TSRC")
@@ -391,12 +449,12 @@ def _read_flac(audio, result: dict):
     if not tags:
         return
 
-    result["title"] = _get_tag(tags, "title")
-    result["artist"] = _get_tag(tags, "artist")
-    result["album_artist"] = _get_tag(tags, "albumartist", "album artist")
-    result["album_title"] = _get_tag(tags, "album")
-    result["genre"] = _get_tag(tags, "genre")
-    result["label"] = _get_tag(tags, "organization", "label", "publisher")
+    result["title"] = _get_tag(tags, "title", multi=True)
+    result["artist"] = _get_tag(tags, "artist", multi=True)
+    result["album_artist"] = _get_tag(tags, "albumartist", "album artist", multi=True)
+    result["album_title"] = _get_tag(tags, "album", multi=True)
+    result["genre"] = _get_tag(tags, "genre", multi=True)
+    result["label"] = _get_tag(tags, "organization", "label", "publisher", multi=True)
     result["isrc"] = _get_tag(tags, "isrc")
 
     # Track / total tracks
@@ -431,12 +489,12 @@ def _read_m4a(audio, result: dict):
     if not tags:
         return
 
-    result["title"] = _get_tag(tags, "\xa9nam")
-    result["artist"] = _get_tag(tags, "\xa9ART")
-    result["album_artist"] = _get_tag(tags, "aART")
-    result["album_title"] = _get_tag(tags, "\xa9alb")
-    result["genre"] = _get_tag(tags, "\xa9gen")
-    result["label"] = _get_tag(tags, "\xa9pub", "----:com.apple.iTunes:LABEL")
+    result["title"] = _get_tag(tags, "\xa9nam", multi=True)
+    result["artist"] = _get_tag(tags, "\xa9ART", multi=True)
+    result["album_artist"] = _get_tag(tags, "aART", multi=True)
+    result["album_title"] = _get_tag(tags, "\xa9alb", multi=True)
+    result["genre"] = _get_tag(tags, "\xa9gen", multi=True)
+    result["label"] = _get_tag(tags, "\xa9pub", "----:com.apple.iTunes:LABEL", multi=True)
     result["isrc"] = _get_tag(tags, "----:com.apple.iTunes:ISRC")
 
     trkn = tags.get("trkn")
@@ -471,12 +529,12 @@ def _read_m4a(audio, result: dict):
 
 def _read_ogg(audio, result: dict):
     tags = audio
-    result["title"] = _get_tag(tags, "title")
-    result["artist"] = _get_tag(tags, "artist")
-    result["album_artist"] = _get_tag(tags, "albumartist", "album artist")
-    result["album_title"] = _get_tag(tags, "album")
-    result["genre"] = _get_tag(tags, "genre")
-    result["label"] = _get_tag(tags, "organization", "label", "publisher")
+    result["title"] = _get_tag(tags, "title", multi=True)
+    result["artist"] = _get_tag(tags, "artist", multi=True)
+    result["album_artist"] = _get_tag(tags, "albumartist", "album artist", multi=True)
+    result["album_title"] = _get_tag(tags, "album", multi=True)
+    result["genre"] = _get_tag(tags, "genre", multi=True)
+    result["label"] = _get_tag(tags, "organization", "label", "publisher", multi=True)
     result["isrc"] = _get_tag(tags, "isrc")
 
     trck = _get_tag(tags, "tracknumber")

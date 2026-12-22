@@ -11,6 +11,8 @@ from mutagen.flac import FLAC
 from mutagen.mp4 import MP4, MP4FreeForm, AtomDataType
 from mutagen.oggvorbis import OggVorbis
 
+from app.core.audio_formats import ID3_EXTS, FLAC_EXTS, VORBIS_EXTS, MP4_EXTS
+
 logger = logging.getLogger(__name__)
 
 
@@ -46,7 +48,7 @@ def write_cover(file_path: str, image_bytes: bytes, mime_type: str, cover_type: 
         if audio is None:
             return False
 
-        if ext == "mp3":
+        if ext in ID3_EXTS:
             from mutagen.id3 import APIC
             if audio.tags is None:
                 audio.add_tags()
@@ -58,7 +60,7 @@ def write_cover(file_path: str, image_bytes: bytes, mime_type: str, cover_type: 
                 audio.tags.add(f)
             audio.tags.add(APIC(encoding=3, mime=mime_type, type=cover_type, desc="Cover", data=image_bytes))
 
-        elif ext == "flac":
+        elif ext in FLAC_EXTS:
             from mutagen.flac import Picture
             # 같은 타입의 Picture만 삭제 (다른 타입 유지)
             existing = audio.pictures
@@ -73,14 +75,14 @@ def write_cover(file_path: str, image_bytes: bytes, mime_type: str, cover_type: 
             pic.data = image_bytes
             audio.add_picture(pic)
 
-        elif ext in ("m4a", "aac", "mp4"):
+        elif ext in MP4_EXTS:
             from mutagen.mp4 import MP4Cover
             fmt = MP4Cover.FORMAT_PNG if "png" in mime_type else MP4Cover.FORMAT_JPEG
             if audio.tags is None:
                 audio.add_tags()
             audio.tags["covr"] = [MP4Cover(image_bytes, imageformat=fmt)]
 
-        elif ext == "ogg":
+        elif ext in VORBIS_EXTS:
             import base64
             from mutagen.flac import Picture
             # 같은 타입의 Picture만 삭제 (다른 타입 유지)
@@ -119,15 +121,15 @@ def remove_cover(file_path: str) -> bool:
         audio = MutagenFile(file_path, easy=False)
         if audio is None:
             return False
-        if ext == "mp3":
+        if ext in ID3_EXTS:
             if audio.tags:
                 audio.tags.delall("APIC")
-        elif ext == "flac":
+        elif ext in FLAC_EXTS:
             audio.clear_pictures()
-        elif ext in ("m4a", "aac", "mp4"):
+        elif ext in MP4_EXTS:
             if audio.tags and "covr" in audio.tags:
                 del audio.tags["covr"]
-        elif ext == "ogg":
+        elif ext in VORBIS_EXTS:
             if "metadata_block_picture" in audio:
                 del audio["metadata_block_picture"]
         else:
@@ -155,23 +157,28 @@ def write_tags(file_path: str, updates: dict, clear_fields: list = None) -> bool
         if audio is None:
             return False
 
-        if ext == "mp3":
+        # 다중값을 가진 필드를 건드리지 않았으면 다시 쓰지 않는다 (아래 설명 참고)
+        updates = _skip_untouched_multi(file_path, updates)
+
+        if ext in ID3_EXTS:
             _write_mp3(audio, updates)
             if clear:
                 _clear_mp3(audio, clear)
-        elif ext == "flac":
+        elif ext in FLAC_EXTS:
             _write_flac(audio, updates)
             if clear:
                 _clear_flac(audio, clear)
-        elif ext in ("m4a", "aac", "mp4"):
+        elif ext in MP4_EXTS:
             _write_m4a(audio, updates)
             if clear:
                 _clear_m4a(audio, clear)
-        elif ext == "ogg":
+        elif ext in VORBIS_EXTS:
             _write_ogg(audio, updates)
             if clear:
                 _clear_ogg(audio, clear)
         else:
+            # ape·wv·dsf·wma 등 — AUDIO_EXTS 에는 있지만 태그 분기가 없는 포맷.
+            logger.warning("[tag_writer] 태그 쓰기를 지원하지 않는 포맷: .%s", ext)
             return False
 
         audio.save()
@@ -180,6 +187,40 @@ def write_tags(file_path: str, updates: dict, clear_fields: list = None) -> bool
     except Exception as e:
         logger.error(f"[tag_writer] Error writing {file_path}: {e}")
         return False
+
+
+def _skip_untouched_multi(file_path: str, updates: dict) -> dict:
+    """값이 여럿인 필드를 **건드리지 않았으면** 다시 쓰지 않는다.
+
+    리더는 artist=['IU','G-DRAGON','수지'] 를 "IU, G-DRAGON, 수지" 로 이어서 준다.
+    화면은 저장할 때 그 문자열을 그대로 되돌려 보내는데, 라이터는 값 하나로 쓰므로
+    **연도만 고쳐도 아티스트가 값 하나로 납작해진다.**
+
+    들어온 값이 파일의 현재 값을 이은 것과 똑같으면 사용자가 그 필드를 건드리지
+    않았다는 뜻이므로 updates 에서 빼서 파일의 다중값 구조를 그대로 둔다.
+    다르면 사용자가 고친 것이므로 평소대로 값 하나로 쓴다.
+
+    ", " 로 다시 쪼개지는 않는다 — "Earth, Wind & Fire" 같은 이름을 세 개로
+    찢게 되고, 그건 지금 고치려는 버그보다 나쁘다.
+    """
+    from app.core.tag_reader import _MULTI_FIELDS, _MULTI_SEP
+
+    candidates = [k for k in _MULTI_FIELDS
+                  if isinstance(updates.get(k), str) and _MULTI_SEP in updates[k]]
+    if not candidates:
+        return updates          # 흔한 경우 — 파일을 한 번 더 열지 않는다
+
+    try:
+        from app.core.tag_reader import read_tags
+        current = read_tags(file_path)
+    except Exception:
+        return updates
+
+    out = dict(updates)
+    for k in candidates:
+        if current.get(k) == out[k]:
+            del out[k]
+    return out
 
 
 def _set_if(updates, key, fn):
