@@ -13,7 +13,7 @@ import logging
 from pathlib import Path
 
 import onetag
-from onetag import ALL_FIELDS, OneTagError, UnsupportedFormat
+from onetag import ALL_FIELDS, FRONT_COVER, MP4, OneTagError, UnsupportedFormat
 
 logger = logging.getLogger(__name__)
 
@@ -30,20 +30,44 @@ _EMPTY_MEANS_CLEAR = frozenset({
 
 
 def _resize_cover(image_bytes: bytes, mime_type: str, max_size: int = 1200) -> tuple:
-    """이미지를 최대 max_size×max_size로 리사이즈. (bytes, mime_type) 반환."""
+    """최대 max_size×max_size 로 줄인다. **(bytes, mime) 는 항상 서로 맞는다.**
+
+    예전에는 두 가지가 어긋났다.
+    1. 줄일 필요가 없어도 **늘 다시 인코딩**해서, 멀쩡한 JPEG 의 화질이
+       커버를 넣을 때마다 한 번씩 깎였다.
+    2. webp·gif·`application/octet-stream` 을 받으면 **PNG 바이트를 만들면서
+       mime 은 받은 값 그대로** 돌려줬다 — 파일에는 `image/webp` 라고 적힌
+       PNG 가 박혔다.
+    """
     try:
-        from PIL import Image
         import io
+
+        from PIL import Image
         img = Image.open(io.BytesIO(image_bytes))
-        if img.width > max_size or img.height > max_size:
+
+        mime = (mime_type or "").lower()
+        if "png" in mime:
+            fmt, out_mime = "PNG", "image/png"
+        elif "jpeg" in mime or "jpg" in mime:
+            fmt, out_mime = "JPEG", "image/jpeg"
+        else:
+            # 플레이어가 못 읽는 포맷은 받은 그대로 두지 않는다. 알파가 있으면
+            # PNG, 없으면 JPEG — 어느 쪽이든 mime 을 바이트에 맞춰 돌려준다.
+            fmt, out_mime = (("PNG", "image/png") if img.mode in ("RGBA", "LA", "P")
+                             else ("JPEG", "image/jpeg"))
+
+        small_enough = img.width <= max_size and img.height <= max_size
+        if small_enough and (img.format or "").upper() == fmt:
+            return image_bytes, out_mime        # 다시 인코딩할 이유가 없다
+
+        if not small_enough:
             img.thumbnail((max_size, max_size), Image.LANCZOS)
-        # RGBA/P → RGB for JPEG
-        if img.mode in ("RGBA", "P") and ("jpeg" in mime_type or "jpg" in mime_type):
+        if fmt == "JPEG" and img.mode not in ("RGB", "L"):
             img = img.convert("RGB")
+
         output = io.BytesIO()
-        fmt = "JPEG" if "jpeg" in mime_type or "jpg" in mime_type else "PNG"
         img.save(output, format=fmt, quality=92)
-        return output.getvalue(), mime_type
+        return output.getvalue(), out_mime
     except Exception as e:
         logger.warning(f"[tag_writer] could not resize cover: {e}")
         return image_bytes, mime_type
@@ -53,11 +77,25 @@ def write_cover(file_path: str, image_bytes: bytes, mime_type: str, cover_type: 
     """오디오 파일에 커버아트를 임베드. **같은 타입만 교체**하고 다른 타입은 남긴다."""
     try:
         image_bytes, mime_type = _resize_cover(image_bytes, mime_type)
-        onetag.write_cover(file_path, image_bytes, mime_type, cover_type, desc="Cover")
+        # desc 는 주지 않는다 — 라이브러리가 타입마다 다른 이름을 붙인다.
+        # ID3 는 `APIC:<desc>` 가 키라서, 전부 "Cover" 로 주면 뒷면이 앞면을 덮는다.
+        onetag.write_cover(file_path, image_bytes, mime_type, cover_type)
         return True
     except Exception as e:
         logger.error(f"[tag_writer] Error writing cover {file_path}: {e}")
         return False
+
+
+def supports_cover_type(file_path: str, cover_type: int) -> bool:
+    """이 파일에 이 커버 타입을 넣을 수 있나. **쓰기 전에** 물어본다.
+
+    MP4 의 `covr` 에는 타입 칸이 없다 — 뒷면을 넣으면 앨범 커버 자리를 차지하고
+    되읽으면 다시 앞면으로 보인다. 라이브러리가 거부하므로, 호출부는 이걸 미리
+    물어서 "실패"가 아니라 **왜 안 되는지**를 사용자에게 말할 수 있다.
+    """
+    if cover_type == FRONT_COVER:
+        return True
+    return onetag.container_for_extension(file_path) != MP4
 
 
 def remove_cover(file_path: str) -> bool:

@@ -8,7 +8,7 @@ mutagen==1.47.0
 # (python:3.11-slim 에 git 이 없어서 `onetag @ git+https://...` 는 못 쓴다).
 # 커밋 해시로 고정한다 — 브랜치를 가리키면 재현되지 않는 빌드가 된다.
 # 검색 계층(onetag.search)은 아직 쓰지 않으므로 extras 없이 받는다 = mutagen 하나.
-onetag @ https://gitea.nurilab.pe.kr/nuricom/onetag/archive/14d28ac3f2f29f55da84e302ebd584ecfddfffdb.tar.gz
+onetag @ https://gitea.nurilab.pe.kr/nuricom/onetag/archive/3de6e775fc9a6e1e09fc7e97e099a9e82ba7c9a8.tar.gz
 watchfiles==0.24.0
 python-multipart==0.0.9
 aiofiles==24.1.0

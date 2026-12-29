@@ -13,9 +13,12 @@ from app.models.scan_folder import ScanFolder
 from app.core.tag_reader import read_tags
 from app.core.tag_writer import write_cover
 
-_LOCAL_COVER_NAMES = ["cover", "folder", "front", "back"]
-_LOCAL_COVER_EXTS  = {".jpg", ".jpeg", ".png", ".webp"}
-_COVER_MIME = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp"}
+# 커버 파일 이름·확장자 우선순위는 `cover_extractor` 가 단일 출처다.
+# 예전에는 여기에 사본이 따로 있었고(`back` 포함, `front cover` 누락) 그래서
+# **스캔이 파일에 박는 그림과 화면이 보여주는 그림이 달랐다.**
+from app.core.cover_extractor import (  # noqa: E402
+    _COVER_MIME, _LOCAL_COVER_EXTS, _LOCAL_COVER_NAMES, _cover_file_map,
+)
 
 
 def _find_and_embed_local_cover(file_path: str) -> bool:
@@ -23,7 +26,7 @@ def _find_and_embed_local_cover(file_path: str) -> bool:
     from pathlib import Path as _P
     folder = _P(file_path).parent
     try:
-        file_map = {f.stem.lower(): f for f in folder.iterdir() if f.suffix.lower() in _LOCAL_COVER_EXTS}
+        file_map = _cover_file_map(folder.iterdir())
     except Exception:
         return False
     for name in _LOCAL_COVER_NAMES:

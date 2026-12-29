@@ -8,15 +8,55 @@ from typing import Optional
 
 from app.core.tag_reader import extract_cover as _read_embedded_cover
 
-# 로컬 커버 파일 우선순위 (낮은 인덱스 = 높은 우선순위)
-_LOCAL_COVER_NAMES = ["cover", "folder", "front", "back", "front cover", "back cover"]
-_LOCAL_COVER_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
+# 폴더 커버 파일 이름 우선순위 (낮은 인덱스 = 높은 우선순위).
+#
+# 🔴 **뒷면은 넣지 않는다.** 예전에는 `back`·`back cover` 도 후보였고, 심지어
+# `back` 이 `front cover` 보다 **앞**이었다 — `back.jpg` 와 `front cover.jpg` 가
+# 같이 있는 폴더에서 뒷면이 앨범 아트가 됐다. 여기서 고르는 그림은 앨범 커버
+# 자리에 쓰이고 스캔할 때 파일에 앞면(타입 3)으로 박히므로, 뒷면이 섞이면 안 된다.
+#
+# `scanner.py` 도 이 목록을 쓴다 — 목록이 둘이면 스캔과 화면이 서로 다른 그림을
+# 고른다(실제로 그랬다: 스캔 쪽은 네 개, 이쪽은 여섯 개였다).
+_LOCAL_COVER_NAMES = ["cover", "folder", "front", "front cover"]
+
+# 확장자도 우선순위다. 집합이면 `iterdir()` 순서에 따라 `cover.jpg` 와
+# `cover.png` 중 아무거나 골라서, 같은 폴더가 실행마다 다른 커버를 냈다.
+_LOCAL_COVER_EXTS = (".jpg", ".jpeg", ".png", ".webp")
+_COVER_MIME = {".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+               ".png": "image/png", ".webp": "image/webp"}
+
+
+def folder_cover_ext(image_bytes: bytes, fallback: str = "jpg") -> str:
+    """폴더에 `cover.<ext>` 로 쓸 때의 확장자 — **바이트가 정한다.**
+
+    예전에는 HTTP 의 `content-type` 만 보고 `"png" in ctype` 이면 png, 아니면 jpg
+    였다. webp 를 받으면 webp 바이트가 `cover.jpg` 로 저장됐다.
+    """
+    import onetag
+    mime = onetag.guess_mime(bytes(image_bytes[:16]), fallback=f"image/{fallback}")
+    ext = mime.rsplit("/", 1)[-1]
+    return {"jpeg": "jpg"}.get(ext, ext)
+
+
+def _cover_file_map(dir_files) -> dict:
+    """{소문자 이름 → Path}. 같은 이름이면 `_LOCAL_COVER_EXTS` 앞쪽 확장자가 이긴다."""
+    best: dict[str, tuple[int, object]] = {}
+    for f in dir_files:
+        ext = f.suffix.lower()
+        try:
+            rank = _LOCAL_COVER_EXTS.index(ext)
+        except ValueError:
+            continue
+        stem = f.stem.lower()
+        if stem not in best or rank < best[stem][0]:
+            best[stem] = (rank, f)
+    return {k: v[1] for k, v in best.items()}
 
 
 def find_local_cover(audio_file_path: str, covers_dir: str) -> Optional[str]:
     """
     오디오 파일과 같은 폴더에서 커버 이미지 파일을 탐색.
-    cover > folder > front > back > front cover > back cover 순 우선순위.
+    cover > folder > front > front cover 순 우선순위. 뒷면은 고르지 않는다.
     Returns relative path like "ab/abcdef1234.jpg" or None.
     """
     folder = Path(audio_file_path).parent
@@ -26,11 +66,7 @@ def find_local_cover(audio_file_path: str, covers_dir: str) -> Optional[str]:
     except Exception:
         return None
 
-    # 폴더 내 파일을 {소문자 stem → Path} 매핑
-    file_map: dict[str, Path] = {}
-    for f in dir_files:
-        if f.suffix.lower() in _LOCAL_COVER_EXTS:
-            file_map[f.stem.lower()] = f
+    file_map = _cover_file_map(dir_files)
 
     for name in _LOCAL_COVER_NAMES:
         candidate = file_map.get(name)

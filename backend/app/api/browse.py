@@ -20,7 +20,7 @@ from app.models.scan_folder import ScanFolder
 from app.core.path_guard import safe_path, is_within, same_path, first_root_containing
 from app.core.fs_walk import walk_dirs
 from app.models.track import Track
-from app.core.tag_writer import write_tags, write_cover, remove_cover
+from app.core.tag_writer import write_tags, write_cover, remove_cover, supports_cover_type
 from app.core.tag_reader import read_tags, extract_cover, extract_cover_at, list_covers
 from app.core.config_store import get_destination_folders, get_excluded_folders
 import app.core.cache as _cache
@@ -983,6 +983,16 @@ async def upload_cover(
         raise HTTPException(status_code=422, detail="Image file required")
 
     image_bytes = await file.read()
+
+    # MP4 의 `covr` 에는 커버 타입 칸이 없다. 예전에는 그냥 써서 **앨범 커버를
+    # 말없이 덮어썼다.** 이제 라이브러리가 거부하는데, 그러면 호출부는 500 에
+    # "로그를 확인하세요" 밖에 못 한다 — 왜 안 되는지를 미리 말해 준다.
+    if not supports_cover_type(str(p), cover_type):
+        raise HTTPException(
+            status_code=422,
+            detail=f"{p.suffix.lstrip('.').upper()} 는 앞면 커버만 넣을 수 있습니다 "
+                   f"(이 포맷에는 커버 타입 칸이 없습니다)")
+
     # 같은 타입의 커버만 교체 (write_cover 내부에서 처리)
     ok = write_cover(str(p), image_bytes, content_type, cover_type)
     if not ok:
@@ -998,10 +1008,18 @@ async def upload_cover(
             pass
         db.commit()
 
-    # 오디오 폴더에 cover.jpg 저장 (기존 cover 파일 삭제 후)
-    ext_img = "png" if "png" in content_type else "jpg"
-    for old_name in ("cover.jpg", "cover.png", "folder.jpg", "folder.png",
-                     "front.jpg", "front.png", "back.jpg", "back.png"):
+    # 오디오 폴더에 cover.jpg 저장 (기존 cover 파일 삭제 후).
+    # **앞면 커버일 때만.** 예전에는 타입과 상관없이 했다 — 뒷면 커버를
+    # 올리면 폴더의 `cover.jpg` 가 뒷면 사진으로 바뀌고, 스캔이 그걸 다시
+    # 앞면으로 파일에 박았다.
+    if cover_type != 3:
+        _cache.invalidate_for_file(str(p))
+        return {"ok": True}
+
+    from app.core.cover_extractor import folder_cover_ext
+    ext_img = folder_cover_ext(image_bytes)
+    for old_name in ("cover.jpg", "cover.png", "cover.webp",
+                     "folder.jpg", "folder.png", "folder.webp"):
         try:
             old_f = p.parent / old_name
             if old_f.exists():
@@ -1110,6 +1128,11 @@ def apply_cover_from_folder(
     for audio_path in body.audio_paths:
         try:
             ap = _validate_path(audio_path, db, allow_workspace=True)
+            if not supports_cover_type(str(ap), body.cover_type):
+                results.append({"path": audio_path, "ok": False,
+                                "error": f"{ap.suffix.lstrip('.').upper()} 는 "
+                                         f"앞면 커버만 넣을 수 있습니다"})
+                continue
             # 같은 타입의 커버만 교체 (write_cover 내부에서 처리)
             ok = write_cover(str(ap), image_bytes, content_type, body.cover_type)
             if ok:
@@ -1170,7 +1193,10 @@ def extract_covers_to_folder(
         data, mime = result
         ext = MIME_EXT.get(mime, ".jpg")
 
-        stem = "cover" if len(covers) == 1 else TYPE_NAME_MAP.get(cover_info["type_id"], f"cover_{cover_info['index']}")
+        # 타입으로 이름을 정한다. 예전에는 **한 장뿐이면 무조건 `cover`** 라서,
+        # 뒷면 커버만 들어 있는 파일이 `cover.jpg` 로 나왔고 그걸 스캔이 다시
+        # 앞면으로 파일에 박았다. 앞면(3)은 `TYPE_NAME_MAP` 에서 `cover` 다.
+        stem = TYPE_NAME_MAP.get(cover_info["type_id"]) or f"cover_{cover_info['index']}"
         out_path = folder / (stem + ext)
 
         if out_path.exists() and not body.overwrite:

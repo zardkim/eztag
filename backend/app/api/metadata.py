@@ -26,6 +26,7 @@ from app.core.metadata import registry
 from app.core.filename_parser import parse_filename_by_pattern
 from app.core.metadata.matcher import find_best_match, normalize_search_query
 from app.core.tag_reader import read_tags as _read_tags
+from app.core.cover_extractor import folder_cover_ext as _folder_cover_ext
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/metadata", tags=["metadata"])
@@ -177,10 +178,10 @@ def apply_metadata(track_id: int, body: ApplyMetaBody, db: Session = Depends(get
                 logger.error(f"write_cover returned False for {track.file_path}")
                 track.has_cover = False
             # 오디오 파일 폴더에 cover.jpg/cover.png 저장 (기존 파일 삭제 후)
-            ext = "png" if "png" in content_type else "jpg"
+            ext = _folder_cover_ext(img_data)
             dir_path = _Path(track.file_path).parent
-            for old_name in ("cover.jpg", "cover.png", "folder.jpg", "folder.png",
-                             "front.jpg", "front.png", "back.jpg", "back.png"):
+            for old_name in ("cover.jpg", "cover.png", "cover.webp",
+                         "folder.jpg", "folder.png", "folder.webp"):
                 try:
                     old_f = dir_path / old_name
                     if old_f.exists():
@@ -246,10 +247,10 @@ def apply_metadata_by_path(
             ok = _write_cover(body.path, img_data, content_type, 3)
             if ok and track:
                 track.has_cover = True
-            ext = "png" if "png" in content_type else "jpg"
+            ext = _folder_cover_ext(img_data)
             dir_path = _Path(body.path).parent
-            for old_name in ("cover.jpg", "cover.png", "folder.jpg", "folder.png",
-                             "front.jpg", "front.png", "back.jpg", "back.png"):
+            for old_name in ("cover.jpg", "cover.png", "cover.webp",
+                         "folder.jpg", "folder.png", "folder.webp"):
                 try:
                     old_f = dir_path / old_name
                     if old_f.exists():
@@ -300,7 +301,7 @@ def apply_album_cover(
     except Exception as e:
         raise HTTPException(status_code=502, detail=f"커버 다운로드 실패: {e}")
 
-    ext = "png" if "png" in content_type else "jpg"
+    ext = _folder_cover_ext(img_data)
 
     # 오디오 파일 폴더에 cover.jpg 저장 + 파일 임베드
     tracks = db.query(Track).filter(Track.album_id == body.album_id).all()
@@ -312,8 +313,8 @@ def apply_album_cover(
         track_dir = str(Path(track.file_path).parent)
         if track_dir not in saved_dirs:
             dir_path = Path(track_dir)
-            for old_name in ("cover.jpg", "cover.png", "folder.jpg", "folder.png",
-                             "front.jpg", "front.png", "back.jpg", "back.png"):
+            for old_name in ("cover.jpg", "cover.png", "cover.webp",
+                         "folder.jpg", "folder.png", "folder.webp"):
                 try:
                     old_file = dir_path / old_name
                     if old_file.exists():
@@ -449,9 +450,10 @@ def auto_tag_by_filename(
             img_data, content_type = _fetch_image(cover_url)
             _write_cover_fn(path_str, img_data, content_type, 3)
             if write_folder_cover:
-                ext = "png" if "png" in content_type else "jpg"
+                ext = _folder_cover_ext(img_data)
                 dir_path = Path(path_str).parent
-                for old_name in ("cover.jpg", "cover.png", "folder.jpg", "folder.png"):
+                for old_name in ("cover.jpg", "cover.png", "cover.webp",
+                                 "folder.jpg", "folder.png", "folder.webp"):
                     try:
                         old_f = dir_path / old_name
                         if old_f.exists():
