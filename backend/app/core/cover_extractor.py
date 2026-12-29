@@ -5,10 +5,8 @@ import os
 import hashlib
 from pathlib import Path
 from typing import Optional
-from mutagen import File as MutagenFile
-from mutagen.mp3 import MP3
-from mutagen.flac import FLAC
-from mutagen.mp4 import MP4
+
+from app.core.tag_reader import extract_cover as _read_embedded_cover
 
 # 로컬 커버 파일 우선순위 (낮은 인덱스 = 높은 우선순위)
 _LOCAL_COVER_NAMES = ["cover", "folder", "front", "back", "front cover", "back cover"]
@@ -94,41 +92,14 @@ def extract_cover(file_path: str, covers_dir: str) -> Optional[str]:
 
 
 def _get_cover_data(file_path: str, ext: str):
-    if ext == "mp3":
-        return _from_mp3(file_path)
-    elif ext == "flac":
-        return _from_flac(file_path)
-    elif ext in ("m4a", "aac", "mp4"):
-        return _from_m4a(file_path)
-    elif ext == "ogg":
+    """내장 커버 한 장 — (bytes, mime). **태그 계층(onetag)에 위임한다.**
+
+    예전에는 여기에 mp3·flac·m4a 전용 추출기가 따로 있었고 `.ogg` 는 아예
+    `None` 을 돌려줬다. 같은 일을 하는 코드가 `tag_reader` 에도 있었는데 그쪽만
+    ogg·opus·wav·aiff 까지 다뤄서, **스캔할 때와 화면에서 볼 때 커버 유무가
+    달랐다.** 이제 한 곳만 보고, 앞면 커버(타입 3)를 고른다.
+    """
+    cover = _read_embedded_cover(file_path)
+    if cover is None:
         return None, None
-    return None, None
-
-
-def _from_mp3(file_path: str):
-    audio = MutagenFile(file_path, easy=False)
-    if not audio or not audio.tags:
-        return None, None
-    for key in audio.tags.keys():
-        if key.startswith("APIC"):
-            apic = audio.tags[key]
-            return apic.data, apic.mime
-    return None, None
-
-
-def _from_flac(file_path: str):
-    audio = FLAC(file_path)
-    if audio.pictures:
-        pic = audio.pictures[0]
-        return pic.data, pic.mime
-    return None, None
-
-
-def _from_m4a(file_path: str):
-    audio = MP4(file_path)
-    covr = audio.tags.get("covr") if audio.tags else None
-    if covr:
-        data = bytes(covr[0])
-        mime = "image/jpeg" if covr[0].imageformat == 13 else "image/png"
-        return data, mime
-    return None, None
+    return cover

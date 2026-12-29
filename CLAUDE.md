@@ -80,13 +80,22 @@ docker-compose up -d   # Starts postgres (internal), backend (:18011), frontend 
 - `schemas/` — Pydantic request/response schemas
 - `core/` — Business logic:
   - `scanner.py` — `MusicScanner` class for recursive folder scanning and track diffing
-  - `tag_reader.py` / `tag_writer.py` — Mutagen-based tag I/O for MP3 (ID3), FLAC (Vorbis), M4A (iTunes atoms), OGG
+  - `tag_reader.py` / `tag_writer.py` — **thin adapters over the `onetag` library**
+    (`gitea.nurilab.pe.kr/nuricom/onetag`, pinned by commit in `requirements.txt`).
+    Tag parsing lives there; what stays here is eztag's own policy — the
+    `None`-filled dict signature, filesystem values, `", "` joining for DB/UI,
+    Korean APIC labels, 1200px cover resize, and `""` meaning "clear".
+    **Do not add mutagen code back here** — fix it in onetag instead.
   - `cover_extractor.py` — Extract embedded covers + find local folder images; stores with MD5-hash paths
   - `config_store.py` — Key-value config from `app_config` table with defaults
   - `scheduler.py` — APScheduler job manager (timezone: Asia/Seoul)
   - `backup_manager.py` — `pg_dump` + `tar.gz` backup/restore
   - `metadata/spotify.py` — Spotify Client Credentials flow for track/album search and metadata fetch
-  - `metadata/apple_music.py`, `melon.py`, `bugs.py` — Stubs ready for implementation
+  - `metadata/apple_music.py`, `apple_music_classical.py`, `melon.py`, `bugs.py`,
+    `musicbrainz.py`, `discogs.py` — full providers (~200-400 lines each),
+    plus `alsong.py` / `bugs_lyrics.py` / `lrclib.py` for lyrics. These are a
+    **fork of `onetag.search`** and have not been swapped to the library yet —
+    see `docs/태그-라이브러리-추출-계획.md`
 
 ### Frontend Layout (`frontend/src/`)
 - `router/index.js` — Vue Router: Albums, Artists, Tracks, Scan, Settings
@@ -126,4 +135,5 @@ Runtime settings stored in `app_config` DB table (managed via Settings page):
 - `spotify_client_id`, `spotify_client_secret`, `spotify_enabled`
 - `scan_interval_minutes` (0 = disabled), `extract_covers`, `supported_formats`
 - `app_language` (`ko`/`en`), `cover_size`, `cleanup_on_scan`
-- `apple_music_enabled`, `melon_enabled`, `bugs_enabled` (stubs)
+- `apple_music_enabled`, `apple_music_classical_enabled`, `melon_enabled`,
+  `bugs_enabled`, `discogs_enabled`, `musicbrainz_enabled`
