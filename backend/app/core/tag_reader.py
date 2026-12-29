@@ -252,6 +252,30 @@ def _join_values(vals) -> Optional[str]:
     return _MULTI_SEP.join(out) if out else None
 
 
+#: **사용자가 쓴 것이 아닌** 서술자. 프로그램이 자기 데이터를 코멘트·가사 프레임에
+#: 넣어둔 것이다 — `COMM:iTunSMPB` 는 아이튠즈의 무간격 재생 데이터이고, 코멘트로
+#: 읽으면 화면에 " 00000000 00000840 ..." 이 뜬다. 그 상태로 저장을 누르면 그
+#: 문자열이 진짜 코멘트로 파일에 박힌다.
+#: 읽기·쓰기·삭제가 **같은 기준**을 쓴다 — `tag_writer` 가 아래 `is_user_frame` 을 쓴다.
+_MACHINE_DESC_PREFIXES = ("itun", "replaygain_", "songs-db_", "musicmatch_", "cddb")
+
+
+def is_user_frame(frame) -> bool:
+    """사람이 쓴 프레임인가. `tag_writer` 도 이 함수를 쓴다 — 기준이 둘이면 어긋난다."""
+    desc = (getattr(frame, "desc", "") or "").strip().lower()
+    return not desc.startswith(_MACHINE_DESC_PREFIXES)
+
+
+def _user_frames(tags, name: str) -> list:
+    """`name` 프레임 중 **사람이 쓴 것**만. 서술자가 빈 것(우리가 쓰는 자리)을 앞에 둔다."""
+    try:
+        frames = tags.getall(name)
+    except Exception:
+        return []
+    ours = [f for f in frames if is_user_frame(f)]
+    return sorted(ours, key=lambda f: (bool(getattr(f, "desc", "")), getattr(f, "desc", "")))
+
+
 def _get_tag(tags, *keys, default=None, multi=False):
     """Try multiple tag keys and return the first found value.
 
@@ -410,16 +434,14 @@ def _read_mp3(audio, result: dict):
     # ISRC
     result["isrc"] = first("TSRC")
 
-    # Lyrics (USLT)
-    for key in tags.keys():
-        if key.startswith("USLT"):
-            uslt = tags[key]
-            # USLT.text는 str, USLT.text가 없으면 str() 변환
-            lyr = uslt.text if hasattr(uslt, "text") else str(uslt)
-            if lyr:
-                result["lyrics"] = lyr
-                result["has_lyrics"] = True
-            break
+    # Lyrics (USLT) — 기계가 넣어둔 프레임은 건너뛴다
+    for uslt in _user_frames(tags, "USLT"):
+        # USLT.text는 str, USLT.text가 없으면 str() 변환
+        lyr = uslt.text if hasattr(uslt, "text") else str(uslt)
+        if lyr:
+            result["lyrics"] = lyr
+            result["has_lyrics"] = True
+        break
 
     # Cover art (APIC)
     for key in tags.keys():
@@ -427,14 +449,12 @@ def _read_mp3(audio, result: dict):
             result["has_cover"] = True
             break
 
-    # Comment (COMM)
-    for key in tags.keys():
-        if key.startswith("COMM:"):
-            comm = tags[key]
-            text = comm.text[0] if hasattr(comm, "text") and comm.text else str(comm)
-            if text:
-                result["comment"] = str(text).strip()
-            break
+    # Comment (COMM) — `COMM:iTunSMPB` 같은 기계용 프레임은 코멘트가 아니다
+    for comm in _user_frames(tags, "COMM"):
+        text = comm.text[0] if hasattr(comm, "text") and comm.text else str(comm)
+        if text:
+            result["comment"] = str(text).strip()
+        break
 
     # Tag version (ID3 version)
     try:
@@ -464,7 +484,7 @@ def _read_flac(audio, result: dict):
         result["track_no"] = _to_int(parts[0])
         if len(parts) > 1:
             result["total_tracks"] = _to_int(parts[1])
-    result["total_tracks"] = result["total_tracks"] or _to_int(_get_tag(tags, "totaltracks", "tracktotal"))
+    result["total_tracks"] = result["total_tracks"] or _to_int(_get_tag(tags, "tracktotal", "totaltracks"))
 
     result["disc_no"] = _to_int(_get_tag(tags, "discnumber"))
 
@@ -508,7 +528,13 @@ def _read_m4a(audio, result: dict):
 
     disk = tags.get("disk")
     if disk and disk[0]:
-        result["disc_no"] = disk[0][0] if isinstance(disk[0], (list, tuple)) else _to_int(disk[0])
+        # `disk=(0, 2)` 는 "번호는 없고 총수만 2" 라는 뜻이다. 두 줄 위 `trkn` 과
+        # 같게 0 을 None 으로 본다 — 예전에는 여기만 0 을 그대로 돌려줬다.
+        pair = disk[0]
+        if isinstance(pair, (list, tuple)):
+            result["disc_no"] = pair[0] if pair[0] else None
+        else:
+            result["disc_no"] = _to_int(pair)
 
     year_tag = _get_tag(tags, "\xa9day")
     if year_tag:
@@ -543,7 +569,7 @@ def _read_ogg(audio, result: dict):
         result["track_no"] = _to_int(parts[0])
         if len(parts) > 1:
             result["total_tracks"] = _to_int(parts[1])
-    result["total_tracks"] = result["total_tracks"] or _to_int(_get_tag(tags, "totaltracks", "tracktotal"))
+    result["total_tracks"] = result["total_tracks"] or _to_int(_get_tag(tags, "tracktotal", "totaltracks"))
 
     result["disc_no"] = _to_int(_get_tag(tags, "discnumber"))
 
