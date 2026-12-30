@@ -540,15 +540,10 @@
               <table class="w-full text-xs border-collapse">
                 <thead>
                   <tr class="border-b border-gray-100 dark:border-gray-800">
-                    <th class="text-right pb-2 pr-3 w-8 text-gray-400 font-medium">#</th>
-                    <th class="text-left pb-2 px-3 text-gray-400 font-medium w-1/2">
-                      {{ t('tagSearch.colBefore') }}
-                      <span class="font-normal normal-case opacity-70">({{ t('autoTag.colDisc') }}-{{ t('autoTag.colTrack') }})</span>
-                    </th>
-                    <th class="text-left pb-2 pl-3 text-gray-400 font-medium w-1/2">
-                      {{ t('tagSearch.colAfter') }}
-                      <span class="font-normal normal-case opacity-70">({{ t('autoTag.colDisc') }}-{{ t('autoTag.colTrack') }})</span>
-                    </th>
+                    <th class="text-right pb-2 pr-1.5 w-10 text-gray-400 font-medium whitespace-nowrap">{{ t('autoTag.colDisc') }}</th>
+                    <th class="text-right pb-2 pl-1.5 pr-3 w-10 text-gray-400 font-medium whitespace-nowrap border-l border-gray-100 dark:border-gray-800">{{ t('autoTag.colTrack') }}</th>
+                    <th class="text-left pb-2 px-3 text-gray-400 font-medium w-1/2">{{ t('tagSearch.colBefore') }}</th>
+                    <th class="text-left pb-2 pl-3 text-gray-400 font-medium w-1/2">{{ t('tagSearch.colAfter') }}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -556,21 +551,19 @@
                     class="border-b border-gray-50 dark:border-gray-800/50 last:border-0"
                     :class="!match.local || !match.remote ? 'opacity-40' : ''"
                   >
-                    <td class="py-1.5 pr-3 text-gray-400 text-right whitespace-nowrap align-top">{{ i + 1 }}.</td>
+                    <td class="py-1.5 pr-1.5 text-gray-400 dark:text-gray-500 text-right whitespace-nowrap align-top tabular-nums">{{ rowNums(match, i).disc }}</td>
+                    <td class="py-1.5 pl-1.5 pr-3 text-gray-400 dark:text-gray-500 text-right whitespace-nowrap align-top tabular-nums border-l border-gray-50 dark:border-gray-800/50">{{ rowNums(match, i).track }}</td>
                     <td class="py-1.5 px-3 text-gray-600 dark:text-gray-300 align-top max-w-0">
-                      <div class="flex items-baseline gap-1.5 min-w-0">
-                        <span class="shrink-0 w-8 text-right tabular-nums text-gray-400 dark:text-gray-500">{{ discTrackLabel(match.local) }}</span>
-                        <span class="truncate">
-                          <span v-if="match.local">{{ match.local.title || match.local.filename }}</span>
-                          <span v-else class="italic text-gray-300 dark:text-gray-600">{{ t('tagSearch.noMatch') }}</span>
-                        </span>
+                      <div class="truncate">
+                        <span v-if="match.local">{{ match.local.title || match.local.filename }}</span>
+                        <span v-else class="italic text-gray-300 dark:text-gray-600">{{ t('tagSearch.noMatch') }}</span>
                       </div>
                     </td>
                     <td class="py-1.5 pl-3 align-top max-w-0">
                       <div class="flex items-baseline gap-1.5 min-w-0">
-                        <span class="shrink-0 w-8 text-right tabular-nums"
-                          :class="discTrackChanged(match) ? 'text-green-600 dark:text-green-400 font-medium' : 'text-gray-400 dark:text-gray-500'"
-                        >{{ discTrackLabel(match.remote) }}</span>
+                        <span v-if="discTrackChanged(match)"
+                          class="shrink-0 tabular-nums text-green-600 dark:text-green-400 font-medium whitespace-nowrap"
+                        >{{ splitNums(match.remote).disc }}<span class="opacity-40 mx-0.5">|</span>{{ splitNums(match.remote).track }}</span>
                         <span class="truncate"
                           :class="match.local && match.remote && match.local.title !== match.remote.title ? 'text-green-600 dark:text-green-400 font-medium' : 'text-gray-700 dark:text-gray-300'"
                         >
@@ -685,7 +678,7 @@ import { fetchProviders, providerStyle, providerLabel, providerLogo, providerBad
 import { useBrowserStore } from '../stores/browser.js'
 import { useToastStore } from '../stores/toast.js'
 import { useHistoryStore } from '../stores/history.js'
-import { matchTracks, discTrackLabel, discTrackChanged } from '../utils/trackMatch.js'
+import { matchTracks, discTrackChanged, rowNums, splitNums } from '../utils/trackMatch.js'
 
 const props = defineProps({
   modelValue:  { type: Boolean, default: false },

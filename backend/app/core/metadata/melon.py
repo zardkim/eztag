@@ -344,13 +344,20 @@ def _parse_track_list(soup: BeautifulSoup, album_info: dict) -> list[dict]:
     all_rows = tbody.find_all("tr") if tbody else soup.find_all("tr")
 
     for row in all_rows:
-        if not row.get("data-group-items"):
-            # 디스크 헤더 행 감지
+        group = row.get("data-group-items")
+        if not group:
+            # 디스크 헤더 행. 멜론이 쓰는 글자는 `CD1` 이지 `Disc 1` 이 아니다 —
+            # 둘 다 받는다(헤더는 못 찾아도 아래 data-group-items 로 또 걸린다).
             text = row.get_text(" ", strip=True)
-            m = re.search(r'disc\s*(\d+)', text, re.IGNORECASE)
+            m = re.search(r'(?:disc|cd)\s*(\d+)', text, re.IGNORECASE)
             if m:
                 current_disc = int(m.group(1))
             continue
+
+        # 트랙 행에 `data-group-items="cd2"` 가 붙는다. 헤더 글자보다 이쪽이 확실하다.
+        m = re.search(r'(\d+)', group)
+        if m:
+            current_disc = int(m.group(1))
 
         t: dict = {
             "provider":     "melon",

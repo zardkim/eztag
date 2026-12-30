@@ -332,14 +332,22 @@ def _parse_track_list(soup: BeautifulSoup, album_info: dict) -> list[dict]:
     current_disc = 1
 
     track_rows = soup.select("tr[albumid]")
+    # 디스크 구분 행은 `<tr><th>CD 2</th></tr>` 모양이라 albumid 가 없다 —
+    # `tr[albumid]` 로만 고르면 통째로 건너뛰어 전부 1번 디스크가 된다.
+    # 같은 표의 행을 순서대로 훑어야 구분을 읽을 수 있다.
+    table = track_rows[0].find_parent("table") if track_rows else None
+    rows = table.find_all("tr") if table else track_rows
 
-    for el in track_rows:
-        rowtype = el.get("rowtype") or ""
-        if rowtype and rowtype != "track":
+    for el in rows:
+        if not el.get("albumid"):
+            # 디스크 구분 행. 벅스가 쓰는 글자는 `CD 2` 이지 `Disc 2` 가 아니다.
             text = el.get_text(" ", strip=True)
-            m = re.search(r'disc\s*(\d+)', text, re.IGNORECASE)
+            m = re.search(r'(?:disc|cd)\s*(\d+)', text, re.IGNORECASE)
             if m:
                 current_disc = int(m.group(1))
+            continue
+        rowtype = el.get("rowtype") or ""
+        if rowtype and rowtype != "track":
             continue
 
         t: dict = {

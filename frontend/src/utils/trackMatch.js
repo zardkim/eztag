@@ -26,6 +26,26 @@ export function discTrackLabel(t) {
   return `${discNo(t) || 1}-${String(trackNo(t)).padStart(2, '0')}`
 }
 
+/**
+ * 트랙 한 장의 디스크·트랙 번호를 **칸 두 개로 나눠** 돌려준다.
+ * 번호가 없으면 `null`.
+ */
+export function splitNums(t) {
+  if (!trackNo(t)) return null
+  return { disc: String(discNo(t) || 1), track: String(trackNo(t)).padStart(2, '0') }
+}
+
+/**
+ * 목록의 디스크·트랙 칸에 찍을 값 — `{ disc, track }`.
+ *
+ * 디스크가 빠지면 1번 디스크 1번 트랙과 2번 디스크 1번 트랙이 똑같이 `01` 로
+ * 보여 구분이 안 된다. 기준은 로컬 파일(이 행이 손댈 대상)이고, 짝이 없는
+ * 제공자 트랙만 있는 행은 그쪽 번호를 쓴다. 양쪽 다 번호가 없으면 순번이다.
+ */
+export function rowNums(m, index) {
+  return splitNums(m?.local) || splitNums(m?.remote) || { disc: '', track: `${index + 1}` }
+}
+
 /** 디스크·트랙 번호가 실제로 바뀌는 행인가 (적용하면 파일에 쓰인다) */
 export function discTrackChanged(m) {
   if (!m?.local || !m?.remote || !trackNo(m.remote)) return false
