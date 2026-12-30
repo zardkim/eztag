@@ -227,8 +227,14 @@
               <thead>
                 <tr class="border-b border-gray-100 dark:border-gray-800">
                   <th class="text-right pb-2 pr-3 w-8 text-gray-400 font-medium">#</th>
-                  <th class="text-left pb-2 px-3 text-gray-400 font-medium w-1/2">{{ $t('tagSearch.colBefore') }}</th>
-                  <th class="text-left pb-2 pl-3 text-gray-400 font-medium w-1/2">{{ $t('tagSearch.colAfter') }}</th>
+                  <th class="text-left pb-2 px-3 text-gray-400 font-medium w-1/2">
+                    {{ $t('tagSearch.colBefore') }}
+                    <span class="font-normal normal-case opacity-70">({{ $t('autoTag.colDisc') }}-{{ $t('autoTag.colTrack') }})</span>
+                  </th>
+                  <th class="text-left pb-2 pl-3 text-gray-400 font-medium w-1/2">
+                    {{ $t('tagSearch.colAfter') }}
+                    <span class="font-normal normal-case opacity-70">({{ $t('autoTag.colDisc') }}-{{ $t('autoTag.colTrack') }})</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -238,23 +244,29 @@
                   class="border-b border-gray-50 dark:border-gray-800/50 last:border-0"
                   :class="!match.local || !match.remote ? 'opacity-40' : ''"
                 >
-                  <td class="py-1.5 pr-3 text-gray-400 text-right whitespace-nowrap align-top">
-                    <span v-if="match.remote?.disc_no > 1" class="text-gray-300 dark:text-gray-600">{{ match.remote.disc_no }}-</span>{{ match.remote?.track_no || (i + 1) }}.
-                  </td>
+                  <td class="py-1.5 pr-3 text-gray-400 text-right whitespace-nowrap align-top">{{ i + 1 }}.</td>
                   <td class="py-1.5 px-3 text-gray-600 dark:text-gray-300 align-top max-w-0">
-                    <div class="truncate">
-                      <span v-if="match.local">{{ match.local.title || match.local.filename }}</span>
-                      <span v-else class="italic text-gray-300 dark:text-gray-600">{{ $t('tagSearch.noMatch') }}</span>
+                    <div class="flex items-baseline gap-1.5 min-w-0">
+                      <span class="shrink-0 w-8 text-right tabular-nums text-gray-400 dark:text-gray-500">{{ discTrackLabel(match.local) }}</span>
+                      <span class="truncate">
+                        <span v-if="match.local">{{ match.local.title || match.local.filename }}</span>
+                        <span v-else class="italic text-gray-300 dark:text-gray-600">{{ $t('tagSearch.noMatch') }}</span>
+                      </span>
                     </div>
                   </td>
-                  <td class="py-1.5 pl-3 align-top max-w-0"
-                    :class="match.local && match.remote && match.local.title !== match.remote.title
-                      ? 'text-green-600 dark:text-green-400 font-medium'
-                      : 'text-gray-700 dark:text-gray-300'"
-                  >
-                    <div class="truncate">
-                      <span v-if="match.remote">{{ match.remote.title }}</span>
-                      <span v-else class="italic text-gray-300 dark:text-gray-600">—</span>
+                  <td class="py-1.5 pl-3 align-top max-w-0">
+                    <div class="flex items-baseline gap-1.5 min-w-0">
+                      <span class="shrink-0 w-8 text-right tabular-nums"
+                        :class="discTrackChanged(match) ? 'text-green-600 dark:text-green-400 font-medium' : 'text-gray-400 dark:text-gray-500'"
+                      >{{ discTrackLabel(match.remote) }}</span>
+                      <span class="truncate"
+                        :class="match.local && match.remote && match.local.title !== match.remote.title
+                          ? 'text-green-600 dark:text-green-400 font-medium'
+                          : 'text-gray-700 dark:text-gray-300'"
+                      >
+                        <span v-if="match.remote">{{ match.remote.title }}</span>
+                        <span v-else class="italic text-gray-300 dark:text-gray-600">—</span>
+                      </span>
                     </div>
                   </td>
                 </tr>
@@ -274,15 +286,13 @@
                       : 'bg-gray-50 dark:bg-gray-800/40')"
               >
                 <div class="flex items-start gap-2">
-                  <!-- 트랙 번호 -->
-                  <span class="text-gray-400 shrink-0 w-6 text-right pt-0.5 leading-tight">
-                    <span v-if="match.remote?.disc_no > 1" class="text-gray-300 dark:text-gray-600">{{ match.remote.disc_no }}-</span>{{ match.remote?.track_no || (i + 1) }}.
-                  </span>
+                  <span class="shrink-0 w-5 text-right pt-0.5 leading-tight text-gray-400 tabular-nums">{{ i + 1 }}.</span>
                   <!-- 수정전 / 수정후 2줄 -->
                   <div class="flex-1 min-w-0 space-y-0.5">
                     <!-- 수정전 -->
                     <div class="flex items-baseline gap-1.5">
                       <span class="text-[10px] text-gray-400 shrink-0 w-10">{{ $t('tagSearch.colBefore') }}</span>
+                      <span class="shrink-0 w-8 text-right tabular-nums text-gray-400 dark:text-gray-500">{{ discTrackLabel(match.local) }}</span>
                       <span
                         class="flex-1 truncate"
                         :class="match.local && match.remote && match.local.title !== match.remote.title
@@ -296,6 +306,9 @@
                     <!-- 수정후 -->
                     <div class="flex items-baseline gap-1.5">
                       <span class="text-[10px] text-gray-400 shrink-0 w-10">{{ $t('tagSearch.colAfter') }}</span>
+                      <span class="shrink-0 w-8 text-right tabular-nums"
+                        :class="discTrackChanged(match) ? 'text-green-600 dark:text-green-400 font-medium' : 'text-gray-400 dark:text-gray-500'"
+                      >{{ discTrackLabel(match.remote) }}</span>
                       <span
                         class="flex-1 truncate"
                         :class="match.local && match.remote && match.local.title !== match.remote.title
@@ -347,6 +360,7 @@ import { metadataApi, browseApi, albumsApi } from '../api/index.js'
 import { fetchProviders, providerLabel as providerLabelShared, providerLogo as providerLogoShared, providerBadgeClass as providerBadgeClassShared } from '../api/providers.js'
 import { useBrowserStore } from '../stores/browser.js'
 import { useToastStore } from '../stores/toast.js'
+import { matchTracks, discTrackLabel, discTrackChanged } from '../utils/trackMatch.js'
 
 const props = defineProps({
   initialProviders: { type: Array, default: null },
@@ -617,44 +631,7 @@ async function selectAlbum(album) {
 }
 
 // ── 트랙 매칭 ─────────────────────────────────
-const trackMatches = computed(() => {
-  const locals = [...localFiles.value].sort((a, b) => {
-    if (a.track_no && b.track_no) return a.track_no - b.track_no
-    return (a.filename || '').localeCompare(b.filename || '')
-  })
-  const remote = [...remoteTracks.value].sort((a, b) => {
-    if (a.disc_no !== b.disc_no) return (a.disc_no || 1) - (b.disc_no || 1)
-    return (a.track_no || 0) - (b.track_no || 0)
-  })
-
-  const matches = []
-  const usedRemote = new Set()
-  const trackKey = (t) => t.provider_id || t.spotify_id || t.title
-
-  // track_no 기준 매칭 우선
-  for (const local of locals) {
-    let rm = null
-    if (local.track_no) {
-      rm = remote.find(r => !usedRemote.has(trackKey(r)) && r.track_no === local.track_no)
-    }
-    if (rm) usedRemote.add(trackKey(rm))
-    matches.push({ local, remote: rm || null })
-  }
-
-  // 순서 기반 재매칭
-  const unmatched = remote.filter(r => !usedRemote.has(trackKey(r)))
-  let ui = 0
-  for (const m of matches) {
-    if (!m.remote && ui < unmatched.length) {
-      m.remote = unmatched[ui++]
-    }
-  }
-  for (; ui < unmatched.length; ui++) {
-    matches.push({ local: null, remote: unmatched[ui] })
-  }
-
-  return matches
-})
+const trackMatches = computed(() => matchTracks(localFiles.value, remoteTracks.value))
 
 const matchedCount = computed(() =>
   trackMatches.value.filter(m => m.local && m.remote).length

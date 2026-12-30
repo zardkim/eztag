@@ -5,7 +5,7 @@
       class="fixed inset-0 z-[500] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm p-0 sm:p-4"
       @click.self="onClose"
     >
-      <div class="bg-white dark:bg-gray-900 rounded-t-2xl sm:rounded-2xl shadow-2xl w-full sm:max-w-xl max-h-[96vh] sm:max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="bg-white dark:bg-gray-900 rounded-t-2xl sm:rounded-2xl shadow-2xl w-full sm:max-w-xl lg:max-w-4xl max-h-[96vh] sm:max-h-[90vh] flex flex-col overflow-hidden">
 
         <!-- ── Header ── -->
         <div class="flex items-center justify-between px-5 py-3.5 border-b border-gray-100 dark:border-gray-800 shrink-0 gap-3">
@@ -216,12 +216,12 @@
                         : row.error ? 'bg-red-50/50 dark:bg-red-900/5'
                         : 'hover:bg-gray-50 dark:hover:bg-gray-800/40'"
                     >
-                      <td class="px-2 py-1.5 text-gray-400 dark:text-gray-500 max-w-[120px] truncate font-mono text-[10px] border-r border-gray-100 dark:border-gray-800">{{ stemOf(fileMap[row.path]?.filename || '') }}</td>
-                      <td class="px-2 py-1.5 text-gray-500 dark:text-gray-400 max-w-[90px] truncate bg-gray-50/30 dark:bg-gray-800/20">{{ fileMap[row.path]?.artist || '' }}</td>
-                      <td class="px-2 py-1.5 text-gray-500 dark:text-gray-400 max-w-[100px] truncate bg-gray-50/30 dark:bg-gray-800/20">{{ fileMap[row.path]?.title || '' }}</td>
-                      <td class="px-2 py-1.5 text-gray-500 dark:text-gray-400 max-w-[70px] truncate bg-gray-50/30 dark:bg-gray-800/20">{{ fileMap[row.path]?.genre || '' }}</td>
+                      <td class="px-2 py-1.5 text-gray-400 dark:text-gray-500 max-w-[120px] lg:max-w-[220px] truncate font-mono text-[10px] border-r border-gray-100 dark:border-gray-800">{{ stemOf(fileMap[row.path]?.filename || '') }}</td>
+                      <td class="px-2 py-1.5 text-gray-500 dark:text-gray-400 max-w-[90px] lg:max-w-[160px] truncate bg-gray-50/30 dark:bg-gray-800/20">{{ fileMap[row.path]?.artist || '' }}</td>
+                      <td class="px-2 py-1.5 text-gray-500 dark:text-gray-400 max-w-[100px] lg:max-w-[180px] truncate bg-gray-50/30 dark:bg-gray-800/20">{{ fileMap[row.path]?.title || '' }}</td>
+                      <td class="px-2 py-1.5 text-gray-500 dark:text-gray-400 max-w-[70px] lg:max-w-[120px] truncate bg-gray-50/30 dark:bg-gray-800/20">{{ fileMap[row.path]?.genre || '' }}</td>
                       <td class="px-2 py-1.5 text-gray-500 dark:text-gray-400 border-r border-gray-100 dark:border-gray-800 bg-gray-50/30 dark:bg-gray-800/20">{{ fileMap[row.path]?.year || '' }}</td>
-                      <td class="px-2 py-1.5 max-w-[90px] truncate"
+                      <td class="px-2 py-1.5 max-w-[90px] lg:max-w-[160px] truncate"
                         :class="rowWillFallback(row) ? 'text-amber-600 dark:text-amber-400'
                           : row.error ? 'text-red-400'
                           : diffClass(row.path, 'artist', row.parsed?.artist)">
@@ -229,7 +229,7 @@
                         <span v-else-if="row.error" class="text-[10px]">✗ {{ t('autoTag.parseNoMatch') }}</span>
                         <span v-else>{{ row.parsed?.artist || '' }}</span>
                       </td>
-                      <td class="px-2 py-1.5 max-w-[100px] truncate" :class="diffClass(row.path, 'title', row.parsed?.title)">{{ row.parsed?.title || '' }}</td>
+                      <td class="px-2 py-1.5 max-w-[100px] lg:max-w-[180px] truncate" :class="diffClass(row.path, 'title', row.parsed?.title)">{{ row.parsed?.title || '' }}</td>
                       <td class="px-2 py-1.5 tabular-nums" :class="diffClass(row.path, 'track_no', row.parsed?.track_no)">{{ row.parsed?.track_no || '' }}</td>
                       <td class="px-2 py-1.5 tabular-nums" :class="diffClass(row.path, 'disc_no', row.parsed?.disc_no)">{{ row.parsed?.disc_no || '' }}</td>
                       <td class="px-2 py-1.5 tabular-nums" :class="diffClass(row.path, 'year', row.parsed?.year)">{{ row.parsed?.year || '' }}</td>
@@ -541,8 +541,14 @@
                 <thead>
                   <tr class="border-b border-gray-100 dark:border-gray-800">
                     <th class="text-right pb-2 pr-3 w-8 text-gray-400 font-medium">#</th>
-                    <th class="text-left pb-2 px-3 text-gray-400 font-medium w-1/2">{{ t('tagSearch.colBefore') }}</th>
-                    <th class="text-left pb-2 pl-3 text-gray-400 font-medium w-1/2">{{ t('tagSearch.colAfter') }}</th>
+                    <th class="text-left pb-2 px-3 text-gray-400 font-medium w-1/2">
+                      {{ t('tagSearch.colBefore') }}
+                      <span class="font-normal normal-case opacity-70">({{ t('autoTag.colDisc') }}-{{ t('autoTag.colTrack') }})</span>
+                    </th>
+                    <th class="text-left pb-2 pl-3 text-gray-400 font-medium w-1/2">
+                      {{ t('tagSearch.colAfter') }}
+                      <span class="font-normal normal-case opacity-70">({{ t('autoTag.colDisc') }}-{{ t('autoTag.colTrack') }})</span>
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -550,21 +556,27 @@
                     class="border-b border-gray-50 dark:border-gray-800/50 last:border-0"
                     :class="!match.local || !match.remote ? 'opacity-40' : ''"
                   >
-                    <td class="py-1.5 pr-3 text-gray-400 text-right whitespace-nowrap align-top">
-                      <span v-if="match.remote?.disc_no > 1" class="text-gray-300 dark:text-gray-600">{{ match.remote.disc_no }}-</span>{{ match.remote?.track_no || (i + 1) }}.
-                    </td>
+                    <td class="py-1.5 pr-3 text-gray-400 text-right whitespace-nowrap align-top">{{ i + 1 }}.</td>
                     <td class="py-1.5 px-3 text-gray-600 dark:text-gray-300 align-top max-w-0">
-                      <div class="truncate">
-                        <span v-if="match.local">{{ match.local.title || match.local.filename }}</span>
-                        <span v-else class="italic text-gray-300 dark:text-gray-600">{{ t('tagSearch.noMatch') }}</span>
+                      <div class="flex items-baseline gap-1.5 min-w-0">
+                        <span class="shrink-0 w-8 text-right tabular-nums text-gray-400 dark:text-gray-500">{{ discTrackLabel(match.local) }}</span>
+                        <span class="truncate">
+                          <span v-if="match.local">{{ match.local.title || match.local.filename }}</span>
+                          <span v-else class="italic text-gray-300 dark:text-gray-600">{{ t('tagSearch.noMatch') }}</span>
+                        </span>
                       </div>
                     </td>
-                    <td class="py-1.5 pl-3 align-top max-w-0"
-                      :class="match.local && match.remote && match.local.title !== match.remote.title ? 'text-green-600 dark:text-green-400 font-medium' : 'text-gray-700 dark:text-gray-300'"
-                    >
-                      <div class="truncate">
-                        <span v-if="match.remote">{{ match.remote.title }}</span>
-                        <span v-else class="italic text-gray-300 dark:text-gray-600">—</span>
+                    <td class="py-1.5 pl-3 align-top max-w-0">
+                      <div class="flex items-baseline gap-1.5 min-w-0">
+                        <span class="shrink-0 w-8 text-right tabular-nums"
+                          :class="discTrackChanged(match) ? 'text-green-600 dark:text-green-400 font-medium' : 'text-gray-400 dark:text-gray-500'"
+                        >{{ discTrackLabel(match.remote) }}</span>
+                        <span class="truncate"
+                          :class="match.local && match.remote && match.local.title !== match.remote.title ? 'text-green-600 dark:text-green-400 font-medium' : 'text-gray-700 dark:text-gray-300'"
+                        >
+                          <span v-if="match.remote">{{ match.remote.title }}</span>
+                          <span v-else class="italic text-gray-300 dark:text-gray-600">—</span>
+                        </span>
                       </div>
                     </td>
                   </tr>
@@ -673,6 +685,7 @@ import { fetchProviders, providerStyle, providerLabel, providerLogo, providerBad
 import { useBrowserStore } from '../stores/browser.js'
 import { useToastStore } from '../stores/toast.js'
 import { useHistoryStore } from '../stores/history.js'
+import { matchTracks, discTrackLabel, discTrackChanged } from '../utils/trackMatch.js'
 
 const props = defineProps({
   modelValue:  { type: Boolean, default: false },
@@ -1146,33 +1159,7 @@ const localFiles = computed(() =>
   browserStore.checkedPaths.size > 0 ? browserStore.checkedFiles : props.files
 )
 
-const albTrackMatches = computed(() => {
-  const locals = [...localFiles.value].sort((a, b) => {
-    if (a.track_no && b.track_no) return a.track_no - b.track_no
-    return (a.filename || '').localeCompare(b.filename || '')
-  })
-  const remote = [...alb.remoteTracks].sort((a, b) => {
-    if (a.disc_no !== b.disc_no) return (a.disc_no || 1) - (b.disc_no || 1)
-    return (a.track_no || 0) - (b.track_no || 0)
-  })
-  const matches = []
-  const usedRemote = new Set()
-  const trackKey = (t) => t.provider_id || t.spotify_id || t.title
-
-  for (const local of locals) {
-    let rm = null
-    if (local.track_no) rm = remote.find(r => !usedRemote.has(trackKey(r)) && r.track_no === local.track_no)
-    if (rm) usedRemote.add(trackKey(rm))
-    matches.push({ local, remote: rm || null })
-  }
-  const unmatched = remote.filter(r => !usedRemote.has(trackKey(r)))
-  let ui = 0
-  for (const m of matches) {
-    if (!m.remote && ui < unmatched.length) m.remote = unmatched[ui++]
-  }
-  for (; ui < unmatched.length; ui++) matches.push({ local: null, remote: unmatched[ui] })
-  return matches
-})
+const albTrackMatches = computed(() => matchTracks(localFiles.value, alb.remoteTracks))
 
 const albMatchedCount = computed(() => albTrackMatches.value.filter(m => m.local && m.remote).length)
 
