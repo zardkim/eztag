@@ -8,7 +8,11 @@ mutagen==1.47.0
 # (python:3.11-slim 에 git 이 없어서 `onetag @ git+https://...` 는 못 쓴다).
 # 커밋 해시로 고정한다 — 브랜치를 가리키면 재현되지 않는 빌드가 된다.
 # 검색 계층(onetag.search)은 아직 쓰지 않으므로 extras 없이 받는다 = mutagen 하나.
-onetag @ https://gitea.nurilab.pe.kr/nuricom/onetag/archive/3de6e775fc9a6e1e09fc7e97e099a9e82ba7c9a8.tar.gz
+#
+# ⚠ 주소는 **GitHub 이어야 한다.** 사내 Gitea 를 가리켰더니 GitHub Actions
+#   러너가 접속하지 못해(connect timeout) 이미지 빌드가 통째로 실패했다.
+#   eztag 를 빌드하는 곳에서 닿지 않는 호스트는 여기 쓰지 않는다.
+onetag @ https://github.com/zardkim/onetag/archive/8a24331c50225eaa0605c15332da8a0a519a533a.tar.gz
 watchfiles==0.24.0
 python-multipart==0.0.9
 aiofiles==24.1.0

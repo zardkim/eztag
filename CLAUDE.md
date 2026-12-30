@@ -81,7 +81,7 @@ docker-compose up -d   # Starts postgres (internal), backend (:18011), frontend 
 - `core/` — Business logic:
   - `scanner.py` — `MusicScanner` class for recursive folder scanning and track diffing
   - `tag_reader.py` / `tag_writer.py` — **thin adapters over the `onetag` library**
-    (`gitea.nurilab.pe.kr/nuricom/onetag`, pinned by commit in `requirements.txt`).
+    (`github.com/zardkim/onetag`, pinned by commit in `requirements.txt`).
     Tag parsing lives there; what stays here is eztag's own policy — the
     `None`-filled dict signature, filesystem values, `", "` joining for DB/UI,
     Korean APIC labels, 1200px cover resize, and `""` meaning "clear".

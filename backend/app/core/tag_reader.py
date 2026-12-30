@@ -1,6 +1,6 @@
 """음원 태그 읽기 — **onetag 어댑터.**
 
-태그 해석은 `onetag` 이 한다 (https://gitea.nurilab.pe.kr/nuricom/onetag).
+태그 해석은 `onetag` 이 한다 (https://github.com/zardkim/onetag).
 여기 남는 것은 **eztag 의 사정**뿐이다:
 
 - 호출부가 쓰는 시그니처 유지 — `read_tags` 는 예외를 던지지 않고 `None` 으로
